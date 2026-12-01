@@ -259,8 +259,10 @@ export const CALENDAR_FUNCTIONS: VgiFunction[] = [
       title: "Calendar validity",
       category: "metadata",
       description: "True if the document parses as an iCalendar feed; false for unreadable or malformed feeds.",
-      sql: `SELECT ical.main.is_valid_ical(${SAMPLE_BLOB_SQL})`,
-      expected: [[true]],
+      detail:
+        "Returns `BOOLEAN`, or NULL for a NULL argument. Byte input must be valid UTF-8 and contain exactly one complete VCALENDAR with balanced component boundaries; empty bytes, invalid UTF-8, truncated or mismatched components and ICAL.js parse errors return false. The path overload also returns false for file-read failures. True means structural parseability, not full RFC 5545 compliance: individual date fields can still be invalid. Use ical_inspect for field diagnostics. Parsing buffers the complete feed and imposes no input byte limit.",
+      sql: `SELECT ical.main.is_valid_ical(${SAMPLE_BLOB_SQL}) AS valid, ical.main.is_valid_ical('not a calendar'::BLOB) AS malformed, ical.main.is_valid_ical(NULL::BLOB) AS missing`,
+      expected: [[true, false, null]],
     },
     bool,
     (info) => info.valid,
