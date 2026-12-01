@@ -1,0 +1,148 @@
+require vgi
+require json
+
+require-env ICAL_WORKER
+
+statement ok
+ATTACH 'ical' (TYPE vgi, LOCATION '{ICAL_WORKER}');
+
+# ical_properties
+query TTT
+SELECT uid, property, values_json FROM ical.main.ical_properties(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) WHERE property = 'X-PROJECT' ORDER BY component_path, property_index;
+----
+demo	X-PROJECT	["Calendar"]
+
+# ical_attendees
+query TTTI
+SELECT common_name, participation_status, user_type, rsvp FROM ical.main.ical_attendees(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) ORDER BY common_name;
+----
+Alice Example	ACCEPTED	INDIVIDUAL	false
+Room A	NEEDS-ACTION	ROOM	true
+
+# ical_alarms
+query TTTTI
+SELECT uid, action, trigger_duration, related, repeat_count FROM ical.main.ical_alarms(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) ORDER BY component_path;
+----
+demo	DISPLAY	-PT15M	START	2
+
+# ical_freebusy
+query TTI
+SELECT uid, busy_type, epoch_us(dtstart) FROM ical.main.ical_freebusy(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) ORDER BY dtstart, uid;
+----
+busy	BUSY-UNAVAILABLE	1704106800000000
+
+# ical_diff
+query TTT
+SELECT uid, change, property FROM ical.main.ical_diff(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Updated planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) ORDER BY component, uid, property;
+----
+demo	changed	SUMMARY
+
+# ical_occurrence_rows
+query II
+SELECT f.id, count(*) FROM (VALUES (1, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB), (2, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB)) f(id, feed), LATERAL ical.main.ical_occurrence_rows(f.feed, TIMESTAMPTZ '2024-01-01 08:00:00+00', TIMESTAMPTZ '2024-01-01 13:00:00+00') o GROUP BY f.id ORDER BY f.id;
+----
+1	1
+2	1
+
+# ical_busy_periods
+query TTI
+SELECT source, busy_type, epoch_us(dtstart) FROM ical.main.ical_busy_periods(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB, TIMESTAMPTZ '2024-01-01 08:00:00+00', TIMESTAMPTZ '2024-01-01 13:00:00+00', 'UTC') ORDER BY dtstart, source;
+----
+VEVENT	BUSY	1704099600000000
+VFREEBUSY	BUSY-UNAVAILABLE	1704106800000000
+
+# ical_available_slots
+query II
+SELECT epoch_us(dtstart), duration_minutes FROM ical.main.ical_available_slots(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN="Alice Example";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN="Room A";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB, TIMESTAMPTZ '2024-01-01 08:00:00+00', TIMESTAMPTZ '2024-01-01 13:00:00+00', 'UTC') ORDER BY dtstart;
+----
+1704096000000000	60
+1704103200000000	60
+1704110400000000	60
+
+# ical_calendar
+query I
+SELECT ical.main.ical_event_count(ical.main.ical_calendar(to_json(struct_pack(uid := 'event-' || i, dtstart := '2024-01-01T09:00:00Z', dtstamp := '2023-12-01T00:00:00Z', summary := 'Planning'))::VARCHAR, 'Exported')) FROM range(2) t(i);
+----
+2
+
+# Typed path overloads and scalar UTC timestamp units.
+query IIII
+SELECT (SELECT count(*) FROM ical.main.ical_attendees('test/sql/data/extended/features.ics')), (SELECT count(*) FROM ical.main.ical_alarms('test/sql/data/extended/features.ics')), (SELECT count(*) FROM ical.main.ical_freebusy('test/sql/data/extended/features.ics')), (SELECT count(*) FROM ical.main.ical_diff('test/sql/data/extended/features.ics', 'test/sql/data/extended/features.ics'));
+----
+2	1	1	0
+
+query IIII
+SELECT (SELECT count(*) FROM ical.main.ical_properties(NULL::BLOB)), (SELECT count(*) FROM ical.main.ical_attendees('garbage'::BLOB)), (SELECT count(*) FROM ical.main.ical_alarms(NULL::BLOB)), (SELECT count(*) FROM ical.main.ical_diff(NULL::BLOB, 'garbage'::BLOB));
+----
+0	0	0	0
+
+# Feed and window columns vary per row; a left lateral join retains empty input.
+query IT
+SELECT f.id, o.summary FROM (VALUES (1, 'test/sql/data/extended/features.ics', TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00'), (2, 'test/sql/data/extended/features.ics', TIMESTAMPTZ '2024-01-03 00:00:00+00', TIMESTAMPTZ '2024-01-04 00:00:00+00'), (3, NULL, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00')) f(id, path, lo, hi) LEFT JOIN LATERAL ical.main.ical_occurrence_rows(f.path, f.lo, f.hi) o ON true ORDER BY f.id;
+----
+1	Planning
+2	NULL
+3	NULL
+
+# Continued output retains each parent across several pages.
+query III
+SELECT f.id, count(*), count(DISTINCT o.dtstart) FROM (SELECT i AS id, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:' || i, 'DTSTART:20240101T090000Z','RRULE:FREQ=SECONDLY;COUNT=2067','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB AS feed FROM range(2) t(i)) f, LATERAL ical.main.ical_occurrence_rows(f.feed, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00') o GROUP BY f.id ORDER BY f.id;
+----
+0	2067	2067
+1	2067	2067
+
+query II
+SELECT count(*), count(DISTINCT o.uid) FROM (SELECT i AS id, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:' || i, 'DTSTART:20240101T090000Z','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB AS feed FROM range(50) t(i)) f, LATERAL ical.main.ical_occurrence_rows(f.feed, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00') o;
+----
+50	50
+
+# Grouped export consumes multiple input batches and skips NULL rows.
+query II
+SELECT grp, ical.main.ical_event_count(ical.main.ical_calendar(CASE WHEN i = 2500 THEN NULL ELSE to_json(struct_pack(uid := 'id-' || i, dtstart := TIMESTAMPTZ '2024-01-01 09:00:00+00', dtstamp := TIMESTAMPTZ '2023-12-01 00:00:00+00'))::VARCHAR END, 'Grouped')) AS events FROM (SELECT i, i % 2 AS grp FROM range(2501) t(i)) GROUP BY grp ORDER BY grp;
+----
+0	1250
+1	1250
+
+query II
+SELECT ical.main.ical_event_count(ical.main.ical_calendar(NULL::VARCHAR, 'Empty')), ical.main.is_valid_ical(ical.main.ical_calendar(NULL::VARCHAR, 'Empty'));
+----
+0	true
+
+query I
+SELECT ical.main.ical_event_count(ical.main.ical_calendar(NULL::VARCHAR, 'Zero rows')) FROM range(0);
+----
+0
+
+# All-day availability is evaluated at local midnight, across a DST transition.
+query II
+SELECT epoch_us(dtstart), epoch_us(dtend) FROM ical.main.ical_busy_periods(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:day','DTSTART;VALUE=DATE:20240310','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB, TIMESTAMPTZ '2024-03-10 00:00:00+00', TIMESTAMPTZ '2024-03-12 00:00:00+00', 'America/New_York');
+----
+1710046800000000	1710129600000000
+
+statement error
+SELECT * FROM ical.main.ical_available_slots('garbage'::BLOB, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00', 'UTC');
+----
+<REGEX>:.*unreadable calendar.*
+
+statement error
+SELECT * FROM ical.main.ical_occurrence_rows('test/sql/data/extended/features.ics', NULL::TIMESTAMPTZ, TIMESTAMPTZ '2024-01-02 00:00:00+00');
+----
+<REGEX>:.*window_start.*
+
+statement error
+SELECT * FROM ical.main.ical_occurrence_rows('test/sql/data/extended/features.ics', TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-03 00:00:00+00', max_occurrences := 1);
+----
+<REGEX>:.*max_occurrences.*
+
+statement error
+SELECT * FROM ical.main.ical_busy_periods(NULL::BLOB, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00', 'Unknown/Zone');
+----
+<REGEX>:.*calendar_timezone.*
+
+statement error
+SELECT ical.main.ical_calendar('{"uid":"duplicate","dtstart":"2024-01-01T09:00:00Z","dtstamp":"2023-12-01T00:00:00Z"}', 'Duplicates') FROM range(2);
+----
+<REGEX>:.*unique UID.*
+
+statement ok
+DETACH ical;

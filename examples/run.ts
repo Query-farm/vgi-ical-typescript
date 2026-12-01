@@ -14,6 +14,7 @@ import * as cacheExpensiveCall from "./cache_expensive_call.ts";
 import * as catalogTables from "./catalog_tables.ts";
 import * as copyToSink from "./copy_to_sink.ts";
 import * as pushdownSqlite from "./pushdown_sqlite.ts";
+import * as starterDemo from "./starter_demo.ts";
 import * as transformRows from "./transform_rows.ts";
 
 export const RECIPES: Record<string, CatalogDescriptor> = {
@@ -23,6 +24,7 @@ export const RECIPES: Record<string, CatalogDescriptor> = {
   cache_expensive_call: cacheExpensiveCall.catalog,
   catalog_tables: catalogTables.catalog,
   copy_to_sink: copyToSink.catalog,
+  starter_demo: starterDemo.catalog,
 };
 
 if (import.meta.main) {

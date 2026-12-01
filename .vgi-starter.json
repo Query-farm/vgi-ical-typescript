@@ -2,7 +2,7 @@
   "template": "vgi-starter-typescript",
   "lang": "typescript",
   "template_version": "1.4.0",
-  "template_commit": "0000000000000000000000000000000000000000",
+  "template_commit": "892bb723f86f9b9c279bd7a97a66545b113f3ccc",
   "post_init": [
     "bun install",
     "bun x biome format --write ."
@@ -13,5 +13,8 @@
   "optional_files": [
     ".github/workflows/nightly.yml",
     ".github/dependabot.yml"
-  ]
+  ],
+  "name": "ical",
+  "repo": "Query-farm/vgi-ical-typescript",
+  "initialized": "2026-11-30"
 }

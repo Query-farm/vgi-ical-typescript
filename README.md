@@ -1,328 +1,560 @@
-<!-- managed-by: vgi-starters (edit upstream in shared/README.md.tmpl, then run tools/render.py) -->
-<p align="center">
-  <img src="https://query.farm/media-kit/products/vgi/vgi-logo.png" alt="Vector Gateway Interface (VGI)" width="320">
-</p>
+# vgi-ical-typescript
 
-<p align="center"><em>A Query.Farm VGI worker for DuckDB, written in TypeScript.</em></p>
+A TypeScript reimplementation of [vgi-ical](https://github.com/Query-farm/vgi-ical),
+using [vgi-typescript](https://github.com/Query-farm/vgi-typescript),
+[ICAL.js](https://github.com/kewisch/ical.js) and [Luxon](https://moment.github.io/luxon/).
+Parse iCalendar files into events, to-dos and metadata from SQL.
 
-# VGI Starter Worker — TypeScript
+The SQL catalog remains `ical`, preserving the Java worker's five functions,
+VARCHAR/BLOB overloads, output column names and types, and `example_calendars`
+view. It also provides inspection, diagnostics, feed-column transforms, recurrence
+expansion, attendee/property/alarm readers, availability, snapshot diffs, and
+calendar generation from SQL groups. The runtime is Bun 1.3+;
+dependencies come from npm and are locked in `bun.lock`. Java is needed only
+for the optional differential test.
 
-[![CI](https://github.com/Query-farm/vgi-starter-typescript/actions/workflows/ci.yml/badge.svg)](https://github.com/Query-farm/vgi-starter-typescript/actions/workflows/ci.yml)
-[![vgi worker: query.farm](https://query.farm/media-kit/shields/vgi-worker.svg)](https://query.farm)
+## Released worker
 
-[VGI](https://query.farm/vgi) lets DuckDB call functions that live in a separate
-process: your code, in any language, exposed as ordinary SQL. This worker adds
-three example functions that you rename and replace with your own:
+Download a standalone executable from the
+[GitHub releases](https://github.com/Query-farm/vgi-ical-typescript/releases).
+Archives include the Bun runtime; installing Bun or npm dependencies is unnecessary.
+Builds are provided for Linux x86-64/ARM64, macOS ARM64, and Windows x86-64,
+with SHA-256 checksums, Sigstore signatures, and build provenance.
 
-| Function | Kind | Shows you how to |
-|---|---|---|
-| `greet(name)` / `greet(name, style)` | scalar | vectorize over a column, overload, constrain a constant |
-| `sequence_table(count, step := 1)` | table | stream rows in batches, take named arguments |
-| `fetch_items(base_url, page_size := 100)` | table | page through a REST API, retry, read a secret |
+After loading the VGI extension as shown below, attach the versioned release:
 
-<!-- template-only:start -->
-## Use this template
-
-This repository is a **template**. Click **Use this template** on GitHub, or:
-
-```bash
-gh repo create my-org/weather-worker --template Query-farm/vgi-starter-typescript --private --clone
-cd weather-worker
-make init NAME=weather     # renames catalog, package, binary, env vars; removes this section
-make check                 # lint + tests over every transport + metadata score
+```sql
+ATTACH 'ical' AS ical
+  (TYPE vgi, LOCATION 'github-auto://Query-farm/vgi-ical-typescript@v0.1.0');
 ```
 
-Prefer to work with an AI coding agent? `make init` first, then hand it
-[AGENTS.md](AGENTS.md). See [Using with coding agents](#using-with-coding-agents).
+## Run locally
 
-Starters exist for [Python](https://github.com/Query-farm/vgi-starter-python),
-[TypeScript](https://github.com/Query-farm/vgi-starter-typescript),
-[Go](https://github.com/Query-farm/vgi-starter-go),
-[Rust](https://github.com/Query-farm/vgi-starter-rust),
-[Java](https://github.com/Query-farm/vgi-starter-java) and
-[C#](https://github.com/Query-farm/vgi-starter-csharp). They are generated from
-[Query-farm/vgi-starters](https://github.com/Query-farm/vgi-starters); send
-changes there.
-<!-- template-only:end -->
-
-## Quick start
-
-**Prerequisites:** [Bun](https://bun.sh) 1.3+ and [uv](https://docs.astral.sh/uv/) (it runs the SQL
-test runner and the metadata checker).
-
-```bash
-make build
+```sh
+make build                    # bun install --frozen-lockfile
 ```
 
-Then open DuckDB 2.0 or [Haybarn](https://query.farm/products/haybarn) and attach the
-worker. `LOCATION` is the command DuckDB runs to start it; use an absolute path,
-because a relative one resolves against DuckDB's working directory.
-
-**DuckDB 2.0:**
+In stock DuckDB **2.0.0**:
 
 ```sql
 SET allow_extension_repositories = 'allowed';
-CREATE EXTENSION REPOSITORY IF NOT EXISTS query_farm WITH PREFIX 'https://duckdb-extensions.query.farm';
+CREATE EXTENSION REPOSITORY IF NOT EXISTS query_farm
+  WITH PREFIX 'https://duckdb-extensions.query.farm';
 INSTALL vgi FROM query_farm;
 LOAD vgi FROM query_farm;
-ATTACH 'starter' (TYPE vgi, LOCATION '/abs/path/to/vgi-starter-typescript/bin/vgi-starter-worker');
+
+ATTACH 'ical' AS ical
+  (TYPE vgi, LOCATION '/absolute/path/vgi-ical-typescript/bin/vgi-ical-worker');
+
+SELECT name, ical.main.ical_calendar_name(feed::BLOB) AS calendar,
+       ical.main.ical_event_count(feed::BLOB) AS events,
+       ical.main.is_valid_ical(feed::BLOB) AS valid
+FROM ical.main.example_calendars
+ORDER BY name;
 ```
 
-**Haybarn 2.0.1 or newer** (`uvx haybarn-cli`; Haybarn 2.0.0 loads an older `vgi` extension that
-can't attach this worker):
+Replace the absolute launcher path for other installations. In Haybarn
+**2.0.1rc3**, use `INSTALL vgi FROM community; LOAD vgi;` before the same ATTACH.
+For later DuckDB sessions use `LOAD vgi FROM query_farm`.
+
+From the project directory these committed fixtures are ready to query:
 
 ```sql
-INSTALL vgi FROM community;
-LOAD vgi;
-ATTACH 'starter' (TYPE vgi, LOCATION '/abs/path/to/vgi-starter-typescript/bin/vgi-starter-worker');
+SELECT summary, dtstart, location
+FROM ical.main.ical_events('test/sql/data/team.ics')
+ORDER BY dtstart;
+
+SELECT summary, due, status, percent_complete
+FROM ical.main.ical_todos('test/sql/data/team.ics')
+ORDER BY due;
+
+SELECT parse_filename(filename) AS file,
+       ical.main.is_valid_ical(content) AS valid,
+       ical.main.ical_event_count(content) AS events
+FROM read_blob('test/sql/data/*.ics') ORDER BY file;
 ```
 
-Now call the functions:
+Input paths resolve in the **worker's working directory**. For HTTP workers
+this is the server's filesystem. Prefer absolute paths or supply BLOB bytes.
+
+## HTTP mode
+
+Start the source launcher (or downloaded executable) on a local port:
+
+```sh
+bin/vgi-ical-worker --http --host 127.0.0.1 --port 8000
+```
+
+With the VGI extension loaded, connect and query a built-in sample:
 
 ```sql
-SELECT starter.main.greet('Ada');                         -- Hi, Ada!
-SELECT starter.main.greet('Ada', 'formal');               -- Good day, Ada.
-SELECT * FROM starter.main.sequence_table(5, step := 2) ORDER BY n;
+INSTALL httpfs;
+LOAD httpfs;
+ATTACH 'ical' AS ical (TYPE vgi, LOCATION 'http://127.0.0.1:8000');
+SELECT name, ical.main.ical_event_count(feed::BLOB) AS events
+FROM ical.main.example_calendars ORDER BY name;
 ```
 
-`fetch_items` pages through a REST API. Try it against the public demo API (25 fixed items):
+Container releases are available at `ghcr.io/query-farm/vgi-ical-typescript:0.1.0`:
 
-```sql
-SELECT category, count(*) AS items, round(avg(price), 2) AS avg_price
-FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1')
-GROUP BY category ORDER BY category;
+```sh
+docker run --rm -p 127.0.0.1:8000:8000 ghcr.io/query-farm/vgi-ical-typescript:0.1.0
 ```
 
-If an older cached extension misbehaves, refresh it with `FORCE INSTALL vgi FROM query_farm;`
-(DuckDB) or `FORCE INSTALL vgi FROM community;` (Haybarn).
+See [Continuation storage](#continuation-storage) for shared spool and signing-key
+requirements when using multiple processes or restarting an HTTP worker.
 
-## Using it in a pipeline
+## SQL interface
 
-Worker functions compose with everything else in DuckDB:
+Calendar readers accept either `path VARCHAR` or `content BLOB`. A reader's
+VARCHAR feed argument denotes a worker-local file path; cast raw ICS text to BLOB.
+The export aggregate accepts event JSON text and a calendar name. Unsupported types
+fail at SQL bind time. Scalars accept columns. The `*_rows` transforms accept
+columns in lateral joins. Other table functions require constant arguments;
+`ical_occurrences` also requires two timestamp bounds.
 
-```sql
--- Materialize an API into a local table.
-CREATE TABLE items AS SELECT * FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1');
+| Function | Result | NULL input | Invalid/unreadable input |
+|---|---|---|---|
+| `ical_events` | One row per VEVENT | No rows | No rows |
+| `ical_todos` | One row per VTODO | No rows | No rows |
+| `ical_calendar_name` | VARCHAR; X-WR-CALNAME, then PRODID | NULL | NULL |
+| `ical_event_count` | INTEGER; VEVENT count | NULL | 0 |
+| `is_valid_ical` | BOOLEAN; parses as a calendar | NULL | false |
+| `ical_inspect` | STRUCT; validity, name, counts, error, diagnostics | NULL | Invalid result with error |
+| `ical_diagnostics` | Structured diagnostic rows | No rows | Error diagnostic |
+| `ical_event_rows` | VEVENT rows associated with each source row | No rows | No rows |
+| `ical_todo_rows` | VTODO rows associated with each source row | No rows | No rows |
+| `ical_occurrences` | Expanded VEVENT starts in a bounded window | No rows | No rows for unparseable documents; invalid recurrence data raises an error |
+| `ical_occurrence_rows` | Occurrences associated with each source feed and window | No rows | Same recurrence behavior; invalid bounds raise an error |
+| `ical_attendees` | Participant details and delegation | No rows | No rows for unreadable documents |
+| `ical_properties` | Decoded properties and parameters from all components | No rows | No rows |
+| `ical_alarms` | Alarm definitions and repeat settings | No rows | No rows for unreadable documents |
+| `ical_freebusy` | Published free/busy periods | No rows | No rows for unreadable documents; invalid periods raise an error |
+| `ical_busy_periods` | Blocking intervals clipped to a window | No rows | Error |
+| `ical_available_slots` | Maximal available intervals in a window | No rows | Error |
+| `ical_diff` | Added, removed and changed components/properties | No rows if either input is NULL | Error |
+| `ical_calendar` | Aggregate producing calendar bytes | Skips NULL rows; empty groups produce an empty calendar | Invalid event objects raise an error |
 
--- Join it with local files.
-SELECT i.name, i.price, s.units
-FROM items i JOIN 'sales.parquet' s ON s.item_id = i.id;
+`ical_events` columns, in order:
 
--- Call a scalar per row of another table.
-SELECT customer, starter.main.greet(customer, 'formal') FROM read_csv('customers.csv');
-```
-
-## Project layout
-
-```
-src/
-  worker.ts        # entry point: serves the catalog over stdio, --unix or --http
-  catalog.ts       # assembles the catalog; add new functions to FUNCTIONS
-  meta.ts          # catalog/schema metadata + helpers (objectTags, column)
-  greet.ts         # scalar example (overloads, const param with choices)
-  sequence.ts      # table function example (named args, streaming state)
-  fetch_items.ts   # REST API table function (pagination, retries, secrets)
-  cli.ts           # flag parsing: stdio / --unix / --http (PORT:<n>, /health)
-  log.ts           # stderr logger
-bin/               # vgi-starter-worker (what DuckDB launches) and run-recipe
-tests/             # bun unit tests (worker subprocess + mock API)
-test/sql/          # sqllogictest files run through DuckDB
-test/mock_api/     # offline mock of the REST API used by tests
-examples/          # recipes: pushdown, caching, catalog tables, aggregates, COPY …
-ci/                # integration harness used by `make test-sql` and CI
-scripts/           # vgi_template.py (init / template-diff)
-vgi-agent-tests.yaml  # private graders for the agent test tasks
-```
-
-## Adding a function
-
-1. Create `src/<name>.ts`. Copy the closest example: `greet.ts` for a scalar,
-   `sequence.ts` for a generator, `fetch_items.ts` for an API.
-2. Declare arguments: `params` + `argDocs` (scalars), or the ordered `parameters`
-   list when a constant needs `choices`/`ge`/`le`. Table functions use `args`,
-   `argDocs` and `argConstraints`; an argument listed in `argDefaults` becomes a
-   named argument (`step := 2`), the others are positional.
-3. Give it `description`, `tags: objectTags(...)` (from `src/meta.ts`) and
-   `examples`.
-4. Add it to `FUNCTIONS` in `src/catalog.ts`.
-
-**Which kind of function?**
-
-| You want to… | Use |
+| Column | SQL type |
 |---|---|
-| compute one value per input row | a **scalar** function |
-| return a set of rows from arguments (an API, a file, a generator) | a **table** function |
-| transform or aggregate the rows of a query | a **table in-out** function or an **aggregate** |
-| expose a fixed dataset by name (`SELECT * FROM starter.main.t`) | a **catalog table** |
-| write data out to a file or service | `COPY … TO` with a copy function |
-| accept `INSERT` / `UPDATE` / `DELETE` | a catalog table with insert/update/delete functions |
+| uid, summary, description | VARCHAR |
+| dtstart, dtend | TIMESTAMP WITH TIME ZONE |
+| all_day | BOOLEAN |
+| location, status, organizer | VARCHAR |
+| attendees | VARCHAR[] |
+| rrule | VARCHAR |
+| sequence | INTEGER |
+| categories | VARCHAR[] |
+| url | VARCHAR |
+| created, last_modified | TIMESTAMP WITH TIME ZONE |
 
-The [examples/](examples/) folder has a recipe for most of these. Writable tables have no
-recipe:
+`ical_todos` columns: `uid VARCHAR`, `summary VARCHAR`,
+`due TIMESTAMP WITH TIME ZONE`, `status VARCHAR`, `priority INTEGER`,
+`percent_complete INTEGER`.
 
-A writable table is a `TableDescriptor` that names a table in-out function per operation in
-`insertFunction`, `updateFunction` and `deleteFunction`, with the richest result each one
-produces in `writeResultModes`. `writeOptions`, `writeResultSchema`, `writeResultBatch` and
-`rowIdField` (all exported by `@query-farm/vgi`) read DuckDB's `write_options` argument and
-build the result. UPDATE and DELETE need the table's scan `function` to emit `rowIdField()` and
-support projection pushdown. Transactions: return `supports_transactions` from the catalog's
-attach and override `transactionBegin` / `transactionCommit` / `transactionRollback`.
-Since VGI protocol 3.3 a table's scan and write functions are table-only: hidden from
-`duckdb_functions()` and not callable from SQL. Set `exposeScan: true` on the table to keep the
-scan callable as an ordinary table function too (write functions never are).
-[`examples/simple-writable-worker.ts`](https://github.com/Query-farm/vgi-typescript/blob/main/examples/simple-writable-worker.ts)
-and `examples/writable-tx-worker.ts` in vgi-typescript are complete workers.
+The `ical.main.example_calendars` view preserves the original team and ops
+samples and its six columns: `name`, `calendar_name`, `event_count`,
+`todo_count`, `description`, and raw ICS `feed` text.
 
-## Secrets and configuration
+### Inspect and diagnose
 
-`fetch_items` shows the recommended pattern. A bearer token comes from a DuckDB secret
-when one exists, and from an environment variable otherwise:
+The three original scalars parse structure and count components without building
+event rows or converting timestamps. `ical_inspect` parses once and additionally
+checks properties, returning `valid BOOLEAN`, `calendar_name VARCHAR`,
+`event_count INTEGER`, `todo_count INTEGER`, `error VARCHAR`, and `diagnostics`
+as a list of structs. Counts include parsed components even when a field is
+unusable. Validity is structural parseability, so a valid feed can have warnings.
 
-```sql
-CREATE SECRET (TYPE starter_api, TOKEN 'your-token');      -- per session, never logged
-```
-
-```bash
-STARTER_API_TOKEN=your-token make run-http                # for servers and containers
-```
-
-Try it: the demo API's `/v1/auth` endpoint needs the published token `demo-token`.
+Each diagnostic has `component`, `uid`, `property`, `severity`, `code`, and
+`reason`, all VARCHAR. Codes include `read_error`, `parse_error`,
+`unknown_timezone`, `invalid_datetime`, `invalid_integer`, and `invalid_property`.
+Diagnostics identify properties where available; they do not include line numbers.
 
 ```sql
-SELECT count(*) FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1/auth');   -- fails: HTTP 401
-CREATE SECRET (TYPE starter_api, TOKEN 'demo-token');
-SELECT count(*) FROM starter.main.fetch_items('https://vgi-starter-api.query-farm.services/v1/auth');   -- 25
+SELECT name, info.calendar_name, info.event_count, info.todo_count, info.diagnostics
+FROM (SELECT name, ical.main.ical_inspect(feed::BLOB) AS info
+      FROM ical.main.example_calendars)
+ORDER BY name;
+
+SELECT severity, code, reason
+FROM ical.main.ical_diagnostics('garbage'::BLOB)
+ORDER BY severity, code;
 ```
 
-Never bake credentials into the image or the source. If a function can't run without
-real credentials, its examples can't execute in CI either. Set `execute: false` on the
-metadata check for that worker (see `.github/workflows/ci.yml`), and add
-`LINT_ARGS ?= --no-execute` to the Makefile so local runs match.
+### Parse columns of feeds
 
-## Testing
-
-```bash
-make test-unit                 # fast TypeScript unit tests
-make test-sql                  # test/sql/*.test through DuckDB (stdio)
-make test-sql TRANSPORT=http   # …over HTTP (also: launch)
-make check                     # everything CI runs
-```
-
-`test/sql/*.test` files are [sqllogictest](https://duckdb.org/docs/stable/dev/sqllogictest/intro)
-scripts. `ci/run-integration.sh` runs them against your worker and fails on any
-unexpected skip, so a broken transport can't hide behind a green run.
-`fetch_items` is tested against `test/mock_api/server.py` so tests are fast and
-offline.
-
-**Testing against real data:** put live tests in their own `.test` file that starts with
-`require-env STARTER_LIVE`. They run only when that variable is set. Add the skip reason
-to `EXPECTED_SKIP_REASONS` in CI.
-
-## Metadata and the quality score
-
-DuckDB, agents and documentation tools discover your functions through their metadata:
-titles, descriptions, argument docs, examples and keywords.
-[vgi-lint](https://github.com/Query-farm/vgi-lint-check) checks it, and CI runs it on
-every push. Its settings live in `vgi-lint.toml`, which `make lint-explain`,
-`vgi-lint lint`, and CI all read. This template scores 100/100 with no findings.
-
-```bash
-make lint-explain                              # findings, each with its fix
-make lint-explain LINT_ARGS="--format agent"   # the same, grouped for coding agents
-make lint-ai                                   # optional: an agent must solve vgi-agent-tests.yaml
-```
-
-Each report also states an **assurance level**: how much was actually verified.
-
-| Level | Reached when | Here |
-|---|---|---|
-| L1 structural | the static metadata is clean | workers that need real credentials (`execute: false` in CI) |
-| L2 behavioural | the examples also run and return what they claim | **the CI gate** |
-| L3 semantic | an agent solves the worker's own test tasks, and the docs are reviewed | `make lint-ai`, before publishing |
-
-- **How strict.** Your copy fails on warnings (`fail_on = "warning"` in `vgi-lint.toml`).
-  Raise it to `"info"` before you publish the worker for others.
-- **The linter isn't pinned.** It tracks the current quality bar, so a new rule can flag
-  metadata that passed yesterday. Fix it, or waive the finding.
-- **Waivers.** If a finding is genuinely wrong for your worker, waive it in
-  `vgi-lint.toml` with a `kind` and a `reason`.
-- **Existing workers.** If you're adding this gate to a worker that already has
-  findings, record them with `vgi-lint lint --baseline vgi-lint-baseline --update-baseline`
-  and set `baseline` in `vgi-lint.toml`. After that, only new findings fail.
-
-Metadata lives in `src/meta.ts` and the `tags`/`examples` of each function.
-
-## Logging and debugging
-
-stdout carries the Arrow protocol, so **never print to stdout**. Log to stderr instead.
-Use `log` from `src/log.ts` (it writes to stderr); `--debug` or `--log-level debug` turns it up and also enables the SDK's own tracing (`VGI_DEBUG`).
-
-- Under DuckDB (stdio/launch), worker stderr shows up in DuckDB's error messages and
-  terminal.
-- In Docker it goes to `docker logs`.
-- `make debug` runs one query against the worker with debug logging on.
-
-## Deploying
-
-The same binary serves stdio (DuckDB starts it locally) or HTTP (you host it):
-
-```bash
-docker build -t weather-worker .
-docker run -p 8000:8000 -e STARTER_API_TOKEN=... weather-worker   # health: HEAD /health
-```
+The transforms emit the same columns as the original readers and retain the
+input row's identity through VGI parent-row metadata. Project any source columns
+through a lateral join; use a left join to retain sources producing no rows.
 
 ```sql
-ATTACH 'starter' (TYPE vgi, LOCATION 'https://workers.example.com/starter');
+SELECT f.filename, e.uid, e.summary, e.dtstart
+FROM read_blob('test/sql/data/*.ics') f
+LEFT JOIN LATERAL ical.main.ical_event_rows(f.content) e ON true
+ORDER BY f.filename, e.dtstart, e.uid;
+
+SELECT f.name, t.summary, t.percent_complete
+FROM ical.main.example_calendars f,
+LATERAL ical.main.ical_todo_rows(f.feed::BLOB) t
+ORDER BY f.name, t.summary;
 ```
 
-`docker run -i weather-worker stdio` serves stdio instead, for DuckDB on the same host.
+### Expand recurrences
 
-The image also runs in Query.Farm Orchard's hosted mode. Orchard starts it with
-`VGI_ORCHARD_HOSTED=1` (plus `VGI_JWT_ISSUER`, `VGI_JWT_AUDIENCE`, `VGI_JWT_JWKS_URI` and
-`VGI_SIGNING_KEY`); the worker then verifies an Orchard Pass on every request and refuses
-stdio. The default command (HTTP on `$PORT`) is what hosted mode runs, and the health check
-uses `HEAD /health`, the one request that needs no Pass.
+```sql
+SELECT uid, summary, dtstart, dtend, recurrence_id, is_override
+FROM ical.main.ical_occurrences(
+  'test/sql/data/recurrence.ics',
+  TIMESTAMPTZ '2024-01-01 00:00:00+00',
+  TIMESTAMPTZ '2024-02-01 00:00:00+00',
+  max_occurrences := 10000, max_steps := 100000)
+ORDER BY dtstart, uid;
+```
 
-Put hosted workers behind TLS and authentication. See
-[authentication](https://query.farm/vgi/authentication) for bearer tokens and JWTs, and
-[distributing a worker](https://query.farm/vgi/distributing-a-worker) for packaging.
-Pass secrets with `-e` or your platform's secret manager.
+The window includes occurrence **starts** at the lower bound and excludes starts
+at the upper bound; it is not an interval-overlap query. Output contains the event
+columns plus `recurrence_id TIMESTAMPTZ` (original slot) and `is_override BOOLEAN`.
+Unlike raw readers, expansion computes DTEND from explicit end, DURATION, or RFC
+defaults: one day for a DATE start, zero duration for a date-time start.
 
-## Releasing
+- Applies RRULE, RDATE (including PERIOD), EXDATE, RECURRENCE-ID,
+  RANGE=THISANDFUTURE, and STATUS:CANCELLED. Moved instances are selected by their
+  new start, including moves into the window from outside it.
+- Groups by UID and chooses the highest SEQUENCE for duplicate revisions;
+  the last source component wins a tie. Override properties inherit missing
+  fields and duration from the master. Local recurring times follow DST rules.
+- Windows may span at most 3,660 days. `max_occurrences` defaults to 10,000 and
+  accepts 1–100,000; `max_steps` defaults to 100,000 and accepts 1–1,000,000.
+  The work budget applies to the whole feed, including candidates before the
+  window. Very old, frequent series can require a larger budget.
+- Exhausting either budget raises an error before any result page is emitted.
+  A ten-second deadline is checked between library iterator steps; it is not
+  a preemptive timeout inside ICAL.js. Internal searches also have a finite
+  recurrence horizon. Unknown zones and invalid recurrence dates fail explicitly.
 
-Push a tag like `v0.1.0`. The release workflow compiles the worker with `bun build --compile` into a standalone executable for Linux (x86-64, arm64), macOS (arm64) and Windows (x86-64), and attaches the archives to the GitHub release. Users download one file and point `LOCATION` at it, with no Bun or `node_modules` on the host. Every artifact is signed with cosign and
-carries SLSA build provenance. `ci/check-version.sh` makes sure the tag matches the
-version in `package.json`.
+To expand many feeds, use `ical_occurrence_rows`. The feed and both timestamp
+bounds can be columns. Named `max_occurrences` and `max_steps` options remain
+constants, with independent budgets for each source row.
 
-## Using with coding agents
+```sql
+SELECT f.name, o.uid, o.summary, o.dtstart
+FROM ical.main.example_calendars f,
+LATERAL ical.main.ical_occurrence_rows(
+  f.feed::BLOB,
+  TIMESTAMPTZ '2024-01-01 00:00:00+00',
+  TIMESTAMPTZ '2024-02-01 00:00:00+00') o
+ORDER BY f.name, o.dtstart, o.uid;
+```
 
-[AGENTS.md](AGENTS.md) is written for AI coding agents (Claude Code reads it via
-`CLAUDE.md`; Codex, Cursor and others read it directly). It covers the commands, the
-recipe for adding a function, the metadata checklist and the sharp edges. A good first
-prompt:
+## Attendees, properties and reminders
 
-> Read AGENTS.md. Replace `fetch_items` with `forecast(lat DOUBLE, lon DOUBLE)` that calls
-> the Open-Meteo API. Include full metadata, a mock-server test and a `STARTER_LIVE` test.
-> You're done when `make check` passes.
+These readers accept the same path/BLOB inputs as the original readers. They
+return `component_path`, `component`, owning `uid` and `recurrence_id` so nested
+data and overrides can be distinguished. Component paths are document positions,
+not stable identifiers across feed revisions.
 
-## Keeping up with the template
+- `ical_attendees` adds `attendee_index`, `uri`, `common_name`, `role`,
+  `participation_status`, `rsvp`, `user_type`, `delegated_to`, `delegated_from`,
+  `member_of`, `sent_by`, and `language`. Delegation and membership columns are
+  VARCHAR lists. Omitted parameters use RFC defaults: required participant,
+  needs action, individual, and RSVP false. Filter `component = 'VEVENT'` to
+  distinguish meeting participants from alarm recipients.
+- `ical_properties` adds `property_index`, uppercase `property`, `value_type`,
+  `values_json`, and `parameters_json`. JSON columns are VARCHAR text containing
+  decoded jCal data, including custom `X-*` fields. Repeated properties remain
+  separate rows. Date/time values retain their local representation and TZID
+  parameter; this is also useful for examining timezone definitions.
+- `ical_alarms` adds `action`, `description`, `summary`, `trigger_type`,
+  `trigger_at`, `trigger_duration`, `related`, `repeat_count`, `repeat_duration`,
+  `attendees`, and `attachments`. Absolute triggers are TIMESTAMPTZ; relative
+  triggers and repeat intervals remain RFC duration strings. RELATED defaults
+  to START. REPEAT counts additional firings after the initial trigger. This
+  function reads definitions; it does not calculate recurring reminder times.
 
-`make template-diff` shows what changed upstream (CI, docs, examples) since your copy was
-made. Your copy records its template version in `.vgi-starter.json`.
+```sql
+SELECT uid, common_name, participation_status, user_type
+FROM ical.main.ical_attendees('test/sql/data/extended/features.ics')
+WHERE component = 'VEVENT' AND participation_status = 'NEEDS-ACTION'
+ORDER BY uid, attendee_index;
 
-## Learn more
+SELECT component_path, property, values_json, parameters_json
+FROM ical.main.ical_properties('test/sql/data/extended/features.ics')
+WHERE property LIKE 'X-%'
+ORDER BY component_path, property_index;
 
-- [What is VGI?](https://query.farm/vgi) · [Getting started](https://query.farm/vgi/getting-started) · [Building a worker](https://query.farm/vgi/building-a-worker)
-- [TypeScript SDK docs](https://query.farm/vgi/docs/typescript/): [scalar tutorial](https://query.farm/vgi/docs/typescript/tutorial/scalar/), [table tutorial](https://query.farm/vgi/docs/typescript/tutorial/table/)
-- [Distributing a worker](https://query.farm/vgi/distributing-a-worker) · [Choosing a language](https://query.farm/vgi/languages) · [llms.txt](https://query.farm/vgi/llms.txt)
-- SDK source: [@query-farm/vgi](https://github.com/Query-farm/vgi-typescript) · RPC layer: [https://vgi-rpc-typescript.query.farm](https://vgi-rpc-typescript.query.farm)
+SELECT uid, action, trigger_duration, related, repeat_count
+FROM ical.main.ical_alarms('test/sql/data/extended/features.ics')
+ORDER BY component_path;
+```
+
+## Busy periods and available slots
+
+`ical_freebusy(feed)` reads VFREEBUSY components as `uid`, `organizer`, `dtstart`,
+`dtend`, and `busy_type`. Each FREEBUSY period becomes a row, including FREE
+periods. Periods must use UTC date-times; duration-valued ends are resolved.
+
+`ical_busy_periods(feed, window_start, window_end, calendar_timezone)` combines
+published busy periods with expanded event intervals. Its columns are `uid`,
+`summary`, `recurrence_id`, `dtstart`, `dtend`, `source`, and `busy_type`.
+Intervals remain separate, making overlaps visible for conflict analysis.
+
+Unlike occurrence-start queries, busy queries include events that began before
+the lower bound and still overlap the window. Output intervals are clipped to
+the window. Cancelled or TRANSPARENT events and FREE periods do not block time;
+tentative events block as BUSY-TENTATIVE. Published FREE periods do not override
+another event's busy interval. Zero-duration events do not block time.
+
+The required `calendar_timezone` accepts IANA or Outlook names. It determines
+local midnight for all-day dates and resolves floating events before matching
+recurrence exclusions. A full all-day event can therefore block 23 or 25 hours
+across a daylight-saving transition. Explicit event timezones retain their rules.
+
+`ical_available_slots` takes the same arguments and the named option
+`min_minutes := 30`. It merges overlapping and adjacent blocking intervals and
+returns maximal gaps as `dtstart`, `dtend`, and `duration_minutes DOUBLE`. The
+minimum filters whole gaps; it does not split them into fixed-size appointments.
+Use the window to select business hours.
+
+```sql
+SELECT dtstart, dtend, duration_minutes
+FROM ical.main.ical_available_slots(
+  'test/sql/data/extended/features.ics',
+  TIMESTAMPTZ '2024-01-01 08:00:00+00',
+  TIMESTAMPTZ '2024-01-01 13:00:00+00',
+  'America/New_York', min_minutes := 30)
+ORDER BY dtstart;
+```
+
+Both functions accept the existing named recurrence budgets, with a maximum
+window span of 3,660 days. Busy-period output also counts toward the occurrence
+limit. An empty valid calendar makes the whole window available. Unreadable feeds
+raise errors; they are not interpreted as empty calendars.
+
+## Compare calendar snapshots
+
+`ical_diff(before_feed, after_feed)` accepts two paths or two BLOBs. It returns
+`component`, `uid`, `recurrence_key`, `change`, `property`, `before_json`, and
+`after_json`. `change` is `added`, `removed`, or `changed`. Added/removed components
+produce one row containing canonical component data; changed components produce
+one row per changed property. Nested alarms and timezone observances are compared
+as structured values.
+
+Matching uses component type, UID (TZID for timezones), and typed RECURRENCE-ID.
+`recurrence_key` preserves the identifier's type and timezone parameters as JSON.
+Missing identifiers and duplicate identities raise errors rather than choosing
+an arbitrary revision. Calendar-level properties are compared separately.
+Folding, line endings, property order, and parameter order do not count as changes.
+Timezone parameters, revision fields, and actual values remain significant.
+
+```sql
+SELECT uid, change, property, before_json, after_json
+FROM ical.main.ical_diff('/calendars/previous.ics', '/calendars/current.ics')
+ORDER BY component, uid, recurrence_key, property;
+```
+
+## Generate calendars from SQL
+
+`ical_calendar(event_json VARCHAR, calendar_name VARCHAR) -> BLOB` is an
+aggregate: each non-null input row describes one VEVENT, and each SQL group
+produces one UTF-8 ICS document. `calendar_name` must be constant. Use DuckDB's
+JSON extension to turn selected SQL columns into event objects:
+
+```sql
+LOAD json;
+SELECT ical.main.ical_calendar(
+  to_json(struct_pack(
+    uid := 'event-' || i,
+    summary := 'Planning',
+    dtstart := TIMESTAMPTZ '2024-01-01 09:00:00+00',
+    dtend := TIMESTAMPTZ '2024-01-01 10:00:00+00',
+    dtstamp := TIMESTAMPTZ '2023-12-01 00:00:00+00'
+  ))::VARCHAR,
+  'Exported calendar'
+) AS calendar_bytes
+FROM range(2) t(i);
+```
+
+Save the returned bytes with your SQL client. The aggregate itself does not
+write a server file. Supported event object fields:
+
+| Fields | Values |
+|---|---|
+| `uid`, `dtstart`, `dtstamp` | Required; stable UID and date/time strings |
+| `dtend` or `duration` | Exclusive end or positive RFC duration; mutually exclusive |
+| `all_day` | Boolean; start/end/recurrence dates use YYYY-MM-DD when true |
+| `summary`, `description`, `location`, `url`, `organizer` | Strings |
+| `status` | CONFIRMED, TENTATIVE, or CANCELLED |
+| `attendees`, `categories` | Arrays of address/category strings |
+| `sequence` | Nonnegative signed 32-bit integer |
+| `rrule`, `rdate`, `exdate`, `recurrence_id` | Rule string, date arrays, and override slot |
+| `transparency` | OPAQUE or TRANSPARENT |
+| `created`, `last_modified` | Date/time strings with offsets |
+| `tzid`, `timezone_definition` | Local-time timezone ID and its complete matching VTIMEZONE component |
+
+Timed values accept ISO strings or DuckDB JSON timestamp strings, with explicit
+offsets, and are normalized to UTC. Subsecond values are rejected to prevent
+silent precision loss. DTSTAMP is required so the caller controls revision time.
+UIDs are preserved; duplicate UID/RECURRENCE-ID pairs are rejected.
+
+For recurring wall times that follow timezone transitions, supply local ISO
+start/end/recurrence strings, `tzid`, and a matching `timezone_definition` string.
+The definition is embedded once per timezone, with conflicting definitions
+rejected. This avoids converting a local daily rule into a fixed UTC schedule.
+Automatic VTIMEZONE generation from IANA names is not included. All-day events
+use DATE values without TZID; their DTSTAMP still requires an explicit offset.
+
+Export uses ICAL.js escaping, CRLF endings, and folding at 75 UTF-8 octets without
+splitting Unicode characters. Component order is deterministic across aggregate
+combination order. NULL input rows are skipped; an empty group returns a valid
+empty calendar. Each group is limited to 10,000 events and 16 MiB of serialized
+fragments/output. Invalid dates, malformed rules, unknown event fields and
+conflicting definitions raise errors.
+
+## Calendar behavior
+
+- Timestamps use Arrow microseconds at UTC. SQL display follows the session timezone.
+- DATE values use midnight UTC. A DATE-valued DTSTART sets `all_day = true`.
+- UTC values are preserved. Embedded VTIMEZONE definitions take precedence over
+  IANA timezone data, and remain scoped to their calendar. Luxon resolves IANA
+  names when no definition is embedded. Outlook names such as `Eastern Standard
+  Time` use the CLDR world/default mapping from `windows-iana`.
+- Floating values use the worker's local timezone. Set `TZ=America/New_York`
+  when starting the worker to choose it. Ambiguous IANA fall-back hours use the
+  earlier instant; nonexistent spring-forward times shift forward.
+- Unknown timezone IDs and unreadable dates produce NULL timestamps.
+- Missing properties produce NULL; missing attendee/category lists are empty.
+  Repeated attendees and category properties preserve source order. Escaped
+  commas inside category names remain part of a single category.
+- In raw readers, RRULE is returned without expanding occurrences. Duplicate UIDs and recurrence
+  overrides remain separate rows. DTEND is not inferred from DURATION.
+- Folded lines, LF/CRLF, escaped text, Unicode and optional fields are supported.
+  Validity means parseable calendar structure, not full RFC validation. ICAL.js
+  and iCal4j differ in their tolerance of malformed exports; identical behavior
+  for every malformed document is not promised.
+- Parsing buffers one complete feed. Results are emitted in batches of up to
+  1,024 rows. Use `ORDER BY` when result order matters.
+
+## Continuation storage
+
+Result pages live in an execution-scoped SQLite spool using Bun's built-in
+SQLite driver. Continuation state contains only an opaque spool ID, page index
+and page count. It no longer serializes all output rows on every exchange.
+Row transforms accept up to sixteen source rows per input batch and spool their
+output incrementally. The ICAL.js document tree still uses memory proportional
+to the input; this is not a streaming ICS parser. BLOB arguments can also remain
+in SDK continuation payloads, so use worker-local paths for large resident feeds.
+
+`ICAL_SPOOL_DIR` selects the directory; the default is a per-user directory
+under the OS temporary directory. Normal table completion deletes its pages.
+Row transforms delete the preceding input batch's pages when the next batch
+arrives. Abandoned scans and the final transform batch have a thirty-minute idle
+lease, renewed on reads. Expired pages are swept lazily when another scan starts
+(at most once per minute). Reads are non-destructive, allowing retries while a
+scan remains active. Temporary disk capacity must accommodate parsed results.
+
+HTTP processes on the same host can resume each other's scans when they share
+`ICAL_SPOOL_DIR` and the same SDK `VGI_SIGNING_KEY`. A stable signing key is also
+needed across restarts. These SQLite spools are **not** cross-host object storage;
+do not place the database on a network filesystem. Independent hosts need sticky
+routing and their own spool, or a different storage backend. Missing or expired
+state returns a clear error requiring the query to be rerun.
+
+## Tests and development
+
+```sh
+make check          # format/lint, strict TypeScript, unit tests, all transports, metadata
+make test-unit
+make test-sql TRANSPORT=stdio   # also launch or http
+make lint-explain
+make test-duckdb     # stock DuckDB 2.0.0, signed VGI from query_farm
+make test-compat     # Java reference comparison; needs a built reference jar
+make bench           # HTTP bytes, sampled worker RSS, metadata timings
+```
+
+`make check` uses **Haybarn 2.0.1rc3**, not stock DuckDB. The original Java
+worker's five SQL test files and fixtures are retained, with transport setup
+adapted to this starter. Additional tests cover empty input, multiple batches,
+DST, embedded zone isolation, Outlook zones, recurrence exceptions and limits,
+field diagnostics, source association, page replay and process replacement. The original
+starter demonstration and its tests are retained under `examples/starter_demo`.
+
+`make test-duckdb` runs the standalone verifier from the vgi-worker skill against
+`vgi-worker.json` and writes `verification.json`, including the engine, extension
+version, platform, exact ATTACH and assertion results. It checks both file and
+BLOB inputs and timestamp units. The verifier uses Python as a test driver;
+the worker itself is TypeScript.
+
+CI runs both the Haybarn transport matrix and stock DuckDB verification. A separate
+job builds Java `vgi-ical` at commit
+`d9071f5c3306ee1efeddcb0eaa2049442553a9a5` and compares all original output fields,
+metadata, and path/BLOB overloads against the shared corpus. The Java reference
+uses **Haybarn 2.0.0rc11** because its SDK speaks protocol 3.3; TypeScript uses
+**stock DuckDB 2.0.0** with protocol 3.4. Neither worker's SDK is upgraded for testing.
+
+To run that comparison locally, build the reference with Java 21 and
+`./gradlew --no-daemon shadowJar`, then run:
+
+```sh
+JAVA_JAR=/absolute/path/vgi-ical-0.4.1-all.jar make test-compat
+```
+
+The default jar is in the sibling `vgi-ical` checkout. Set `JAVA` to override the
+Java executable. `compatibility-report.json` records actual results. Four intentional
+differences have exact snapshots and explanations in
+`test/compat/expected-differences.json`: escaped commas stay in one category,
+overflowing integers produce a null field and warning, impossible dates remain
+null, and unknown timezones remain null. Java splits escaped categories, rejects
+overflowing documents, and normalizes or guesses the latter two values. Unexpected
+differences and stale exceptions fail the comparison.
+
+`make bench` writes `benchmark-report.json`. It compares a reconstruction of the
+old all-pages-in-state pager with the current spool using the same parser, SDK,
+schema, and ordered-UID assertions. It records actual HTTP application-body bytes
+for the complete scan and continuation exchanges separately, elapsed scan time,
+sampled peak worker RSS, and median metadata timings. RSS sampling may miss short
+peaks; the results are local measurements, not throughput guarantees. Override
+feed sizes with `bun bench/run.ts 1000 10000`.
+
+Measured on 2026-11-30 with Bun 1.3.14 on macOS ARM64, for 10,000 events:
+
+| Measurement | Original paging strategy | Disk spool |
+|---|---:|---:|
+| Largest continuation request, bytes | 47,040 | 6,552 |
+| Complete scan request bodies, bytes | 482,656 | 77,776 |
+| Complete scan response bodies, bytes | 2,083,568 | 1,678,752 |
+| Sampled peak worker RSS, KiB | 357,232 | 319,120 |
+
+The same run measured 425 ms for three legacy metadata calls, 123 ms for three
+lightweight calls, and 125 ms for one detailed `ical_inspect` call (medians).
+The full measurements and methodology are in [benchmark-report.json](benchmark-report.json).
+
+Implementation: `src/engine.ts` parses calendars, `src/functions.ts` and
+`src/feature-functions.ts` define SQL overloads, `src/sql.ts` shares batching and
+metadata helpers, and `src/spool.ts` manages disk pages. `src/occurrences.ts`
+expands recurrences, `src/details.ts` reads component details and compares feeds,
+`src/availability.ts` computes intervals, and `src/export.ts` builds calendars.
+Arrow types live in `src/schemas.ts` and `src/detail-schemas.ts`;
+`src/catalog.ts` assembles discovery metadata and the examples view.
+
+The worker also supports `bin/vgi-ical-worker --http --host 127.0.0.1 --port 8000`
+and `--unix PATH`. Diagnostics go to stderr; stdio stdout is reserved for Arrow.
+
+Starter: [Query-farm/vgi-starter-typescript](https://github.com/Query-farm/vgi-starter-typescript),
+revision `892bb723f86f9b9c279bd7a97a66545b113f3ccc`, initialized with `NAME=ical`.
+Its SDK constraint is preserved: `@query-farm/vgi ~0.52.0`, resolved to **0.52.1**.
+The other added runtime dependencies resolve to **ical.js 2.2.1** and
+**luxon 3.7.2**, plus **windows-iana 5.1.0** for CLDR timezone mappings.
+Use `make template-diff` before changing SDK protocol versions.
 
 ## Support
 
-Open an issue on this repository. For VGI itself, see [query.farm](https://query.farm).
+Report issues on [GitHub](https://github.com/Query-farm/vgi-ical-typescript/issues).
+Include the failing SQL, a minimal non-sensitive ICS fixture,
+engine/extension versions, and `verification.json` where relevant.
 
-## Authorship & license
+## License
 
-The starter template is written by [Query.Farm](https://query.farm) and released under
-the [BSD Zero Clause License](LICENSE) (0BSD). Use it for anything, with no attribution
-required. Replace this section with your own license once the code is yours.
+MIT, matching the original worker. ICAL.js is MPL-2.0, Luxon and windows-iana are MIT, and the
+VGI SDK ships its own license. Starter recipes retain their original 0BSD origin.

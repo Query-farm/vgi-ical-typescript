@@ -1,45 +1,33 @@
-/**
- * Discovery metadata: the one file to edit when you rename or extend the worker.
- *
- * DuckDB, coding agents and the `vgi-lint` metadata checker all read these
- * tags. Keep every object documented and `make lint-explain` stays at 100.
- *
- * - Catalog-level tags (title, license, author, links, long description) live in
- *   `CATALOG_TAGS` below.
- * - Every function carries `objectTags(...)`: a title, a category from
- *   `SCHEMA_CATEGORIES`, search keywords, and LLM- and human-facing docs.
- */
-
 import { field, type VgiDataType, type VgiField } from "@query-farm/vgi";
+import { FEATURE_TASKS } from "./feature-tasks.ts";
 
-export const CATALOG_NAME = "starter";
+export const CATALOG_NAME = "ical";
 export const VERSION = "0.1.0";
-
-export const SOURCE_URL = "https://github.com/Query-farm/vgi-starter-typescript";
-
-/**
- * Categories group functions in docs and agent tools. Every object's
- * `vgi.category` must name one of these.
- */
+export const SOURCE_URL = "https://github.com/Query-farm/vgi-ical-typescript";
+export const CATALOG_COMMENT = "Parse iCalendar feeds into events, to-dos and calendar metadata for SQL analysis.";
+export const CATALOG_DOC_LLM =
+  "An iCalendar parser powered by ICAL.js and Luxon, using vgi-typescript. " +
+  "Start with ical.main.example_calendars to browse sample feeds. " +
+  "Read event and to-do records from files or document bytes, correlate feed columns with their source rows, inspect diagnostics, or expand recurrences within a bounded window. " +
+  "Readers accept worker-local paths or `BLOB` document bytes; cast ICS text to `BLOB`. No network or credentials are needed. " +
+  "Explore attendee details, nested properties, reminder definitions and published free/busy periods; compare feed snapshots or aggregate SQL event objects into calendar bytes. " +
+  "Availability functions require a calendar timezone and include overlapping intervals. Null feeds give null scalar results or no table rows. Raw readers fail softly on unreadable feeds; availability and snapshot comparisons reject unreadable documents. " +
+  "Timestamps are UTC `TIMESTAMPTZ`. All-day dates use midnight UTC; floating times use the worker's local zone (TZ). " +
+  "Embedded VTIMEZONE definitions take precedence over IANA and Outlook timezone names. Unknown zones yield NULL timestamps in raw readers and errors in recurrence expansion. " +
+  "Raw readers preserve component records, RRULE and explicit DTEND; occurrence expansion computes durations and applies exceptions. " +
+  "Metadata scalars count components without converting event rows; detailed inspection reports field warnings. " +
+  "This is a parser, not a strict RFC validator; parser-specific acceptance may differ from iCal4j.";
+export const CATALOG_DOC_MD =
+  `# iCalendar for SQL\n\n${CATALOG_DOC_LLM}\n\n` +
+  "Use event self-joins to find overlapping meetings, join events with due to-dos, or audit a directory with read_blob and the scalar helpers. " +
+  "The format is [iCalendar (RFC 5545)](https://www.rfc-editor.org/rfc/rfc5545), parsed by [ICAL.js](https://github.com/kewisch/ical.js).";
+export const SCHEMA_COMMENT = "Calendar event and to-do readers, scalar feed metadata and built-in example calendars.";
 export const SCHEMA_CATEGORIES = [
-  { name: "text", title: "Text", description: "Functions that build or transform strings." },
-  { name: "generators", title: "Generators", description: "Table functions that generate rows." },
-  { name: "api", title: "REST APIs", description: "Table functions that read from HTTP APIs." },
+  { name: "events", title: "Events", description: "VEVENT records and meeting analysis." },
+  { name: "todos", title: "To-dos", description: "VTODO records and due-date analysis." },
+  { name: "metadata", title: "Calendar metadata", description: "Feed validation, names, counts and examples." },
 ] as const;
-
-export type Category = (typeof SCHEMA_CATEGORIES)[number]["name"];
-
-/** Turn `"a, b, c"` into the JSON array string `vgi.keywords` requires. */
-export function keywordsArray(keywords: string): string {
-  return JSON.stringify(
-    keywords
-      .split(",")
-      .map((k) => k.trim())
-      .filter(Boolean),
-  );
-}
-
-/** Build the standard per-object discovery tags. */
+type Category = (typeof SCHEMA_CATEGORIES)[number]["name"];
 export function objectTags(opts: {
   title: string;
   category: Category;
@@ -50,107 +38,79 @@ export function objectTags(opts: {
   return {
     "vgi.title": opts.title,
     "vgi.category": opts.category,
-    "vgi.keywords": keywordsArray(opts.keywords),
+    "vgi.keywords": JSON.stringify(opts.keywords.split(",").map((word) => word.trim())),
     "vgi.doc_llm": opts.docLlm,
     "vgi.doc_md": opts.docMd,
+    domain: "calendar",
+    topic: "icalendar",
   };
 }
-
-/** Build an Arrow field whose `comment` shows up in DuckDB's `DESCRIBE` and agent tools. */
 export function column(name: string, type: VgiDataType, comment: string, nullable = true): VgiField {
   return field(name, type, nullable, new Map([["comment", comment]]));
 }
-
-export const CATALOG_DOC_LLM =
-  "An example VGI worker generated from the Query.Farm starter template. It shows the three shapes " +
-  "most workers need: a vectorized scalar function with an overload, a deterministic table " +
-  "function with a named default argument, and a table function that pages through a REST API with " +
-  "retries and an optional bearer token taken from a DuckDB secret or an environment variable. " +
-  "Replace them with your own functions; keep the metadata complete so agents can discover and " +
-  "call them.";
-
-export const CATALOG_DOC_MD =
-  "# VGI starter worker\n\n" +
-  "**An example [VGI](https://query.farm/vgi) worker that brings custom functions into DuckDB " +
-  "SQL.** It was generated from the Query.Farm starter template and is meant to be renamed and " +
-  "rewritten: every function here demonstrates one pattern you will reuse, from vectorized scalars " +
-  "and streaming table functions to a REST API reader that retries politely and reads a bearer " +
-  "token from a DuckDB secret or the environment.\n\n" +
-  "The worker speaks [Apache Arrow](https://arrow.apache.org/) to [DuckDB](https://duckdb.org/) " +
-  "over stdin/stdout, a Unix socket, or HTTP, so the same code runs as a local subprocess or a " +
-  "hosted service. See the " +
-  "[VGI documentation](https://query.farm/vgi/docs/) to learn more.";
-
-// The catalog comment is the one-line description directories show: one plain
-// paragraph, no Markdown, no function list. The long overview is CATALOG_DOC_MD.
-export const CATALOG_COMMENT =
-  "An example VGI worker from the Query.Farm starter template that adds a greeting scalar, a " +
-  "sequence generator and a paginated REST API reader to DuckDB SQL. Rename it and replace them " +
-  "with your own functions.";
-
-export const SCHEMA_COMMENT =
-  "The starter template's example functions, one per common worker pattern: a scalar, a table " +
-  "function and a REST API reader.";
-
-export const SCHEMA_DOC_LLM =
-  "The `main` schema holds the starter template's example functions, one per common worker " +
-  "pattern. `greet(name)` and `greet(name, style)` are vectorized scalars: use them inside a " +
-  "projection or predicate, one result per row; `style` is a constant that must be 'casual' or " +
-  "'formal'. `sequence_table(count, step := 1)` is a deterministic table function that returns " +
-  "`count` rows of `(n, squared)`; use it for demos, tests, and as a template for generators. " +
-  "`fetch_items(base_url, page_size := 100)` reads every item from a paginated JSON REST API as " +
-  "`(id, name, category, price)` rows, streaming one page per batch, retrying rate-limited " +
-  "requests, and authenticating with a `starter_api` DuckDB secret or the `STARTER_API_TOKEN` " +
-  "environment variable. Scalars cannot take named arguments; table functions can.";
-
-export const SCHEMA_DOC_MD =
-  "## main\n\n" +
-  "The starter template's example functions, one per common worker pattern.\n\n" +
-  "- **Scalars** answer one question per row and slot into a projection or predicate.\n" +
-  "- **Table functions** return sets of rows, streamed to DuckDB in Arrow batches.\n" +
-  "- **REST readers** page through an HTTP API and authenticate with a DuckDB secret.";
-
 export const AGENT_TEST_TASKS = [
-  { name: "formal_greeting", prompt: "Using the starter worker, greet the name 'Grace' formally." },
+  ...FEATURE_TASKS,
   {
-    name: "sum_of_squares",
+    name: "audit_feeds",
     prompt:
-      "Using the starter worker, what is the sum of the squared column for the first 10 rows " +
-      "of the sequence with the default step?",
+      "Audit the built-in example calendars: return name, validity, parsed calendar name and parsed event count, ordered by name.",
   },
   {
-    name: "stepped_sequence",
-    prompt: "List the n values of a 4-row sequence that steps by 5, in ascending order.",
+    name: "event_titles",
+    prompt: "Using the documented Team Calendar BLOB example, list event summaries and locations ordered by summary.",
   },
   {
-    name: "items_per_category",
+    name: "open_todos",
     prompt:
-      "The items API is running at https://vgi-starter-api.query-farm.services/v1. How many items does it have in each category?",
+      "Using the documented Team Calendar BLOB example, list summaries and percent_complete of to-dos not yet completed, ordered by summary.",
+  },
+  {
+    name: "inspect_feeds",
+    prompt:
+      "Inspect the example calendars in one parsing pass per feed. Return source name, parsed event count, to-do count and diagnostic count, ordered by source name.",
+  },
+  {
+    name: "explain_bad_feed",
+    prompt:
+      "Explain why the document bytes 'garbage' cannot be read as a calendar. Return diagnostic severity and code, ordered by both.",
+  },
+  {
+    name: "events_by_source",
+    prompt:
+      "Parse the feed column of all example calendars and return each source name with its event count, ordered by source name.",
+  },
+  {
+    name: "todos_by_source",
+    prompt:
+      "Parse the feed column of all example calendars and return each source name with its to-do count, ordered by source name.",
+  },
+  {
+    name: "january_occurrences",
+    prompt:
+      "Using the documented Team Calendar BLOB example, expand event starts from January 15, 2024 inclusive to January 30 exclusive, both midnight UTC. Return summary and start time in epoch microseconds, ordered by start time and summary.",
   },
 ];
-
 export const CATALOG_TAGS: Record<string, string> = {
-  "vgi.title": "VGI Starter Worker",
-  "vgi.subtitle": "Example DuckDB functions to rename and replace: a scalar, a table function and a REST API reader.",
+  "vgi.title": "iCalendar",
+  "vgi.subtitle": "Parse events, to-dos and calendar metadata with TypeScript.",
   "vgi.doc_llm": CATALOG_DOC_LLM,
   "vgi.doc_md": CATALOG_DOC_MD,
   "vgi.source_url": SOURCE_URL,
   "vgi.icon_url": "https://query.farm/media-kit/products/vgi/vgi-logo.png",
-  "vgi.license": "0BSD",
+  "vgi.license": "MIT",
   "vgi.author": "Query.Farm",
-  "vgi.copyright": "Copyright 2026 Query.Farm LLC",
-  "vgi.keywords": keywordsArray("vgi, duckdb, starter template, example worker, rest api, table function"),
+  "vgi.copyright": "Copyright 2026 Query Farm LLC",
+  "vgi.keywords": JSON.stringify(["icalendar", "ics", "events", "todos", "calendar", "typescript"]),
   "vgi.support_contact": `${SOURCE_URL}/issues`,
   "vgi.support_policy_url": `${SOURCE_URL}#support`,
-  // Public analyst tasks for `vgi-lint simulate`; private graders live in vgi-agent-tests.yaml.
   "vgi.agent_test_tasks": JSON.stringify(AGENT_TEST_TASKS),
 };
-
-export const SCHEMA_TAGS: Record<string, string> = {
-  "vgi.title": "Starter Functions",
-  domain: "examples",
-  "vgi.keywords": keywordsArray("greeting, sequence, generator, rest api, pagination"),
-  "vgi.doc_llm": SCHEMA_DOC_LLM,
-  "vgi.doc_md": SCHEMA_DOC_MD,
+export const SCHEMA_TAGS = {
+  "vgi.title": "iCalendar Functions",
+  domain: "calendar",
+  topic: "icalendar",
+  "vgi.keywords": JSON.stringify(["icalendar", "ics", "events", "todos", "metadata"]),
+  "vgi.doc_llm": CATALOG_DOC_LLM,
+  "vgi.doc_md": CATALOG_DOC_MD,
   "vgi.categories": JSON.stringify(SCHEMA_CATEGORIES),
 };

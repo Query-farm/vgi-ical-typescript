@@ -1,0 +1,5 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:compatibility-fixture
+X-WR-CALNAME:empty
+END:VCALENDAR

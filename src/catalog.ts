@@ -1,17 +1,17 @@
 /**
  * Assemble the functions into the catalog DuckDB attaches.
  *
- * To add a function: write it (see `greet.ts` / `sequence.ts` /
- * `fetch_items.ts`), then add it to `FUNCTIONS` below.
+ * To add a function: extend `functions.ts` and register it in CALENDAR_FUNCTIONS.
  */
 
 import type { CatalogDescriptor, VgiFunction } from "@query-farm/vgi";
-import { API_SECRET_TYPE, fetchItems } from "./fetch_items.ts";
-import { greet, greetWithStyle } from "./greet.ts";
+import { exampleCalendars } from "./examples.ts";
+import { calendarAggregate } from "./export.ts";
+import { FEATURE_FUNCTIONS } from "./feature-functions.ts";
+import { CALENDAR_FUNCTIONS } from "./functions.ts";
 import { CATALOG_COMMENT, CATALOG_NAME, CATALOG_TAGS, SCHEMA_COMMENT, SCHEMA_TAGS, SOURCE_URL } from "./meta.ts";
-import { sequenceTable } from "./sequence.ts";
 
-export const FUNCTIONS: VgiFunction[] = [greet, greetWithStyle, sequenceTable, fetchItems];
+export const FUNCTIONS: VgiFunction[] = [...CALENDAR_FUNCTIONS, ...FEATURE_FUNCTIONS, calendarAggregate];
 
 interface Example {
   description: string;
@@ -40,19 +40,23 @@ function stampExampleQueries(functions: VgiFunction[]): Example[] {
 }
 
 const ALL_EXAMPLES = stampExampleQueries(FUNCTIONS);
+// Keep schema discovery concise; every function retains its complete examples.
+const SCHEMA_EXAMPLES = ALL_EXAMPLES.filter((example) =>
+  /ical_inspect\(|ical_occurrence_rows\(|ical_available_slots\(|ical_calendar\(/.test(example.sql),
+);
 
 export const CATALOG: CatalogDescriptor = {
   name: CATALOG_NAME,
   comment: CATALOG_COMMENT,
   sourceUrl: SOURCE_URL,
   tags: CATALOG_TAGS,
-  secretTypes: [API_SECRET_TYPE],
   schemas: [
     {
       path: ["main"],
       comment: SCHEMA_COMMENT,
       functions: FUNCTIONS,
-      tags: { ...SCHEMA_TAGS, "vgi.example_queries": JSON.stringify(ALL_EXAMPLES) },
+      views: [exampleCalendars],
+      tags: { ...SCHEMA_TAGS, "vgi.example_queries": JSON.stringify(SCHEMA_EXAMPLES) },
     },
   ],
 };

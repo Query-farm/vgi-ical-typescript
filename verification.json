@@ -1,0 +1,759 @@
+{
+  "status": "passed",
+  "engine": "duckdb",
+  "engine_version": "2.0.0",
+  "worker": [
+    "bin/vgi-ical-worker"
+  ],
+  "attach_sql": "ATTACH 'ical' AS \"ical\" (TYPE vgi, LOCATION 'bin/vgi-ical-worker');",
+  "checks": [
+    {
+      "name": "sample feed audit",
+      "sql": "SELECT name, ical.main.is_valid_ical(feed::BLOB) AS valid, ical.main.ical_calendar_name(feed::BLOB) AS calendar, ical.main.ical_event_count(feed::BLOB) AS events FROM ical.main.example_calendars ORDER BY name",
+      "status": "passed",
+      "rows": [
+        [
+          "ops_calendar",
+          true,
+          "Ops Calendar",
+          2
+        ],
+        [
+          "team_calendar",
+          true,
+          "Team Calendar",
+          1
+        ]
+      ],
+      "columns": [
+        "name",
+        "valid",
+        "calendar",
+        "events"
+      ]
+    },
+    {
+      "name": "BLOB events",
+      "sql": "SELECT summary, location, sequence FROM ical.main.ical_events(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//vgi-ical//EN','X-WR-CALNAME:Team Calendar','BEGIN:VEVENT','UID:event-1@query.farm','SUMMARY:Sprint Planning','DESCRIPTION:Plan the next two-week sprint.','DTSTART:20240115T093000Z','DTEND:20240115T103000Z','LOCATION:Conference Room A','STATUS:CONFIRMED','ORGANIZER:mailto:alice@query.farm','ATTENDEE:mailto:bob@query.farm','ATTENDEE:mailto:carol@query.farm','RRULE:FREQ=WEEKLY;BYDAY=MO','SEQUENCE:3','END:VEVENT','BEGIN:VTODO','UID:todo-1@query.farm','SUMMARY:Write release notes','DUE:20240120T170000Z','STATUS:NEEDS-ACTION','PRIORITY:2','PERCENT-COMPLETE:40','END:VTODO','END:VCALENDAR'], chr(10))::BLOB) ORDER BY summary",
+      "status": "passed",
+      "rows": [
+        [
+          "Sprint Planning",
+          "Conference Room A",
+          3
+        ]
+      ],
+      "columns": [
+        "summary",
+        "location",
+        "sequence"
+      ]
+    },
+    {
+      "name": "BLOB todos",
+      "sql": "SELECT summary, status, priority, percent_complete FROM ical.main.ical_todos(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//vgi-ical//EN','X-WR-CALNAME:Team Calendar','BEGIN:VEVENT','UID:event-1@query.farm','SUMMARY:Sprint Planning','DESCRIPTION:Plan the next two-week sprint.','DTSTART:20240115T093000Z','DTEND:20240115T103000Z','LOCATION:Conference Room A','STATUS:CONFIRMED','ORGANIZER:mailto:alice@query.farm','ATTENDEE:mailto:bob@query.farm','ATTENDEE:mailto:carol@query.farm','RRULE:FREQ=WEEKLY;BYDAY=MO','SEQUENCE:3','END:VEVENT','BEGIN:VTODO','UID:todo-1@query.farm','SUMMARY:Write release notes','DUE:20240120T170000Z','STATUS:NEEDS-ACTION','PRIORITY:2','PERCENT-COMPLETE:40','END:VTODO','END:VCALENDAR'], chr(10))::BLOB) ORDER BY summary",
+      "status": "passed",
+      "rows": [
+        [
+          "Write release notes",
+          "NEEDS-ACTION",
+          2,
+          40
+        ]
+      ],
+      "columns": [
+        "summary",
+        "status",
+        "priority",
+        "percent_complete"
+      ]
+    },
+    {
+      "name": "path input and timestamp units",
+      "sql": "SELECT uid, epoch_us(dtstart), epoch_us(dtend), attendees, categories FROM ical.main.ical_events('test/sql/data/team.ics')",
+      "status": "passed",
+      "rows": [
+        [
+          "event-1@query.farm",
+          1705311000000000,
+          1705314600000000,
+          [
+            "mailto:bob@query.farm",
+            "mailto:carol@query.farm"
+          ],
+          [
+            "Engineering",
+            "Planning"
+          ]
+        ]
+      ],
+      "columns": [
+        "uid",
+        "epoch_us(dtstart)",
+        "epoch_us(dtend)",
+        "attendees",
+        "categories"
+      ]
+    },
+    {
+      "name": "all-day dates",
+      "sql": "SELECT summary, epoch_us(dtstart), all_day FROM ical.main.ical_events('test/sql/data/holiday.ics')",
+      "status": "passed",
+      "rows": [
+        [
+          "Company Holiday",
+          1720051200000000,
+          true
+        ]
+      ],
+      "columns": [
+        "summary",
+        "epoch_us(dtstart)",
+        "all_day"
+      ]
+    },
+    {
+      "name": "embedded timezones",
+      "sql": "SELECT summary, epoch_us(dtstart) FROM ical.main.ical_events('test/sql/data/zoned.ics')",
+      "status": "passed",
+      "rows": [
+        [
+          "NYC Standup",
+          1705327200000000
+        ]
+      ],
+      "columns": [
+        "summary",
+        "epoch_us(dtstart)"
+      ]
+    },
+    {
+      "name": "NULLs",
+      "sql": "SELECT ical.main.is_valid_ical(NULL::BLOB), ical.main.ical_event_count(NULL::BLOB), ical.main.ical_calendar_name(NULL::VARCHAR)",
+      "status": "passed",
+      "rows": [
+        [
+          null,
+          null,
+          null
+        ]
+      ],
+      "columns": [
+        "ical.main.is_valid_ical(CAST(NULL AS BLOB))",
+        "ical.main.ical_event_count(CAST(NULL AS BLOB))",
+        "ical.main.ical_calendar_name(CAST(NULL AS VARCHAR))"
+      ]
+    },
+    {
+      "name": "invalid feeds",
+      "sql": "SELECT ical.main.is_valid_ical('garbage'::BLOB), ical.main.ical_event_count('garbage'::BLOB), ical.main.ical_calendar_name('garbage'::BLOB)",
+      "status": "passed",
+      "rows": [
+        [
+          false,
+          0,
+          null
+        ]
+      ],
+      "columns": [
+        "ical.main.is_valid_ical(CAST('garbage' AS BLOB))",
+        "ical.main.ical_event_count(CAST('garbage' AS BLOB))",
+        "ical.main.ical_calendar_name(CAST('garbage' AS BLOB))"
+      ]
+    },
+    {
+      "name": "no table rows for NULL or bad feeds",
+      "sql": "SELECT (SELECT count(*) FROM ical.main.ical_events(NULL::BLOB)), (SELECT count(*) FROM ical.main.ical_todos('garbage'::BLOB))",
+      "status": "passed",
+      "rows": [
+        [
+          0,
+          0
+        ]
+      ],
+      "columns": [
+        "(SELECT count_star() FROM ical.main.ical_events(CAST(NULL AS BLOB)))",
+        "(SELECT count_star() FROM ical.main.ical_todos(CAST('garbage' AS BLOB)))"
+      ]
+    },
+    {
+      "name": "multiple scalar batches",
+      "sql": "SELECT count(*), sum(ical.main.ical_event_count(feed::BLOB)), count(*) FILTER (WHERE ical.main.is_valid_ical(feed::BLOB)) FROM ical.main.example_calendars CROSS JOIN range(2500)",
+      "status": "passed",
+      "rows": [
+        [
+          5000,
+          7500,
+          5000
+        ]
+      ],
+      "columns": [
+        "count_star()",
+        "sum(ical.main.ical_event_count(CAST(feed AS BLOB)))",
+        "count_star() FILTER (WHERE ical.main.is_valid_ical(CAST(feed AS BLOB)))"
+      ]
+    },
+    {
+      "name": "SQL column types",
+      "sql": "SELECT typeof(sequence), typeof(dtstart), typeof(attendees) FROM ical.main.ical_events('test/sql/data/team.ics')",
+      "status": "passed",
+      "rows": [
+        [
+          "INTEGER",
+          "TIMESTAMP WITH TIME ZONE",
+          "VARCHAR[]"
+        ]
+      ],
+      "columns": [
+        "typeof(\"sequence\")",
+        "typeof(dtstart)",
+        "typeof(attendees)"
+      ]
+    },
+    {
+      "name": "multiple table batches",
+      "sql": "SELECT count(*), sum(sequence) FROM ical.main.ical_events(('BEGIN:VCALENDAR' || chr(10) || 'VERSION:2.0' || chr(10) || 'PRODID:test' || chr(10) || repeat('BEGIN:VEVENT' || chr(10) || 'UID:repeated' || chr(10) || 'SEQUENCE:1' || chr(10) || 'END:VEVENT' || chr(10), 2067) || 'END:VCALENDAR')::BLOB)",
+      "status": "passed",
+      "rows": [
+        [
+          2067,
+          2067
+        ]
+      ],
+      "columns": [
+        "count_star()",
+        "sum(\"sequence\")"
+      ]
+    },
+    {
+      "name": "combined inspection",
+      "sql": "SELECT name, info.valid, info.calendar_name, info.event_count, info.todo_count, len(info.diagnostics) FROM (SELECT name, ical.main.ical_inspect(feed::BLOB) AS info FROM ical.main.example_calendars) ORDER BY name",
+      "status": "passed",
+      "rows": [
+        [
+          "ops_calendar",
+          true,
+          "Ops Calendar",
+          2,
+          1,
+          0
+        ],
+        [
+          "team_calendar",
+          true,
+          "Team Calendar",
+          1,
+          1,
+          0
+        ]
+      ],
+      "columns": [
+        "name",
+        "valid",
+        "calendar_name",
+        "event_count",
+        "todo_count",
+        "len(info.diagnostics)"
+      ]
+    },
+    {
+      "name": "structured parse diagnostics",
+      "sql": "SELECT severity, code FROM ical.main.ical_diagnostics('garbage'::BLOB) ORDER BY severity,code",
+      "status": "passed",
+      "rows": [
+        [
+          "error",
+          "parse_error"
+        ]
+      ],
+      "columns": [
+        "severity",
+        "code"
+      ]
+    },
+    {
+      "name": "inspection NULL and path overload",
+      "sql": "SELECT ical.main.ical_inspect(NULL::BLOB) IS NULL, (ical.main.ical_inspect('test/sql/data/team.ics')).event_count",
+      "status": "passed",
+      "rows": [
+        [
+          true,
+          1
+        ]
+      ],
+      "columns": [
+        "(ical.main.ical_inspect(CAST(NULL AS BLOB)) IS NULL)",
+        "(ical.main.ical_inspect('test/sql/data/team.ics')).event_count"
+      ]
+    },
+    {
+      "name": "event rows retain source",
+      "sql": "SELECT f.name, count(*) FROM ical.main.example_calendars f, LATERAL ical.main.ical_event_rows(f.feed::BLOB) r GROUP BY f.name ORDER BY f.name",
+      "status": "passed",
+      "rows": [
+        [
+          "ops_calendar",
+          2
+        ],
+        [
+          "team_calendar",
+          1
+        ]
+      ],
+      "columns": [
+        "name",
+        "count_star()"
+      ]
+    },
+    {
+      "name": "todo rows retain source",
+      "sql": "SELECT f.name, count(*) FROM ical.main.example_calendars f, LATERAL ical.main.ical_todo_rows(f.feed::BLOB) r GROUP BY f.name ORDER BY f.name",
+      "status": "passed",
+      "rows": [
+        [
+          "ops_calendar",
+          1
+        ],
+        [
+          "team_calendar",
+          1
+        ]
+      ],
+      "columns": [
+        "name",
+        "count_star()"
+      ]
+    },
+    {
+      "name": "left lateral retains empty sources",
+      "sql": "SELECT f.id, r.summary FROM (VALUES (1,'test/sql/data/team.ics'),(2,NULL),(3,'test/sql/data/garbage.ics')) f(id,path) LEFT JOIN LATERAL ical.main.ical_event_rows(f.path) r ON true ORDER BY f.id",
+      "status": "passed",
+      "rows": [
+        [
+          1,
+          "Sprint Planning"
+        ],
+        [
+          2,
+          null
+        ],
+        [
+          3,
+          null
+        ]
+      ],
+      "columns": [
+        "id",
+        "summary"
+      ]
+    },
+    {
+      "name": "row transform continuation and parent indices",
+      "sql": "SELECT f.id, count(*), sum(r.sequence) FROM (SELECT i AS id, ('BEGIN:VCALENDAR' || chr(10) || 'VERSION:2.0' || chr(10) || 'PRODID:test' || chr(10) || repeat('BEGIN:VEVENT' || chr(10) || 'UID:row' || chr(10) || 'SEQUENCE:' || i || chr(10) || 'END:VEVENT' || chr(10), 2067) || 'END:VCALENDAR')::BLOB AS feed FROM range(2) t(i)) f, LATERAL ical.main.ical_event_rows(f.feed) r GROUP BY f.id ORDER BY f.id",
+      "status": "passed",
+      "rows": [
+        [
+          0,
+          2067,
+          0
+        ],
+        [
+          1,
+          2067,
+          2067
+        ]
+      ],
+      "columns": [
+        "id",
+        "count_star()",
+        "sum(r.\"sequence\")"
+      ]
+    },
+    {
+      "name": "recurrence exclusions overrides cancellation and duration",
+      "sql": "SELECT summary, epoch_us(dtstart), epoch_us(dtend), epoch_us(recurrence_id), is_override FROM ical.main.ical_occurrences('test/sql/data/recurrence.ics', TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-02-01 00:00:00+00') ORDER BY dtstart",
+      "status": "passed",
+      "rows": [
+        [
+          "Daily meeting",
+          1704099600000000,
+          1704103200000000,
+          1704099600000000,
+          false
+        ],
+        [
+          "Moved meeting",
+          1704283200000000,
+          1704286800000000,
+          1704272400000000,
+          true
+        ],
+        [
+          "Daily meeting",
+          1704531600000000,
+          1704535200000000,
+          1704531600000000,
+          false
+        ]
+      ],
+      "columns": [
+        "summary",
+        "epoch_us(dtstart)",
+        "epoch_us(dtend)",
+        "epoch_us(recurrence_id)",
+        "is_override"
+      ]
+    },
+    {
+      "name": "BLOB recurrence and date boundaries",
+      "sql": "SELECT count(*) FROM ical.main.ical_occurrences(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:day','DTSTART;VALUE=DATE:20240101','RRULE:FREQ=DAILY;COUNT=3','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB, TIMESTAMPTZ '2024-01-02 00:00:00+00', TIMESTAMPTZ '2024-01-03 00:00:00+00')",
+      "status": "passed",
+      "rows": [
+        [
+          1
+        ]
+      ],
+      "columns": [
+        "count_star()"
+      ]
+    },
+    {
+      "name": "extended calendar feature 1",
+      "sql": "SELECT uid, property, values_json FROM ical.main.ical_properties(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) WHERE property = 'X-PROJECT' ORDER BY component_path, property_index;",
+      "status": "passed",
+      "rows": [
+        [
+          "demo",
+          "X-PROJECT",
+          "[\"Calendar\"]"
+        ]
+      ],
+      "columns": [
+        "uid",
+        "property",
+        "values_json"
+      ]
+    },
+    {
+      "name": "extended calendar feature 2",
+      "sql": "SELECT common_name, participation_status, user_type, rsvp FROM ical.main.ical_attendees(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) ORDER BY common_name;",
+      "status": "passed",
+      "rows": [
+        [
+          "Alice Example",
+          "ACCEPTED",
+          "INDIVIDUAL",
+          false
+        ],
+        [
+          "Room A",
+          "NEEDS-ACTION",
+          "ROOM",
+          true
+        ]
+      ],
+      "columns": [
+        "common_name",
+        "participation_status",
+        "user_type",
+        "rsvp"
+      ]
+    },
+    {
+      "name": "extended calendar feature 3",
+      "sql": "SELECT uid, action, trigger_duration, related, repeat_count FROM ical.main.ical_alarms(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) ORDER BY component_path;",
+      "status": "passed",
+      "rows": [
+        [
+          "demo",
+          "DISPLAY",
+          "-PT15M",
+          "START",
+          2
+        ]
+      ],
+      "columns": [
+        "uid",
+        "action",
+        "trigger_duration",
+        "related",
+        "repeat_count"
+      ]
+    },
+    {
+      "name": "extended calendar feature 4",
+      "sql": "SELECT uid, busy_type, epoch_us(dtstart) FROM ical.main.ical_freebusy(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) ORDER BY dtstart, uid;",
+      "status": "passed",
+      "rows": [
+        [
+          "busy",
+          "BUSY-UNAVAILABLE",
+          1704106800000000
+        ]
+      ],
+      "columns": [
+        "uid",
+        "busy_type",
+        "epoch_us(dtstart)"
+      ]
+    },
+    {
+      "name": "extended calendar feature 5",
+      "sql": "SELECT uid, change, property FROM ical.main.ical_diff(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Updated planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB) ORDER BY component, uid, property;",
+      "status": "passed",
+      "rows": [
+        [
+          "demo",
+          "changed",
+          "SUMMARY"
+        ]
+      ],
+      "columns": [
+        "uid",
+        "change",
+        "property"
+      ]
+    },
+    {
+      "name": "extended calendar feature 6",
+      "sql": "SELECT f.id, count(*) FROM (VALUES (1, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB), (2, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB)) f(id, feed), LATERAL ical.main.ical_occurrence_rows(f.feed, TIMESTAMPTZ '2024-01-01 08:00:00+00', TIMESTAMPTZ '2024-01-01 13:00:00+00') o GROUP BY f.id ORDER BY f.id;",
+      "status": "passed",
+      "rows": [
+        [
+          1,
+          1
+        ],
+        [
+          2,
+          1
+        ]
+      ],
+      "columns": [
+        "id",
+        "count_star()"
+      ]
+    },
+    {
+      "name": "extended calendar feature 7",
+      "sql": "SELECT source, busy_type, epoch_us(dtstart) FROM ical.main.ical_busy_periods(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB, TIMESTAMPTZ '2024-01-01 08:00:00+00', TIMESTAMPTZ '2024-01-01 13:00:00+00', 'UTC') ORDER BY dtstart, source;",
+      "status": "passed",
+      "rows": [
+        [
+          "VEVENT",
+          "BUSY",
+          1704099600000000
+        ],
+        [
+          "VFREEBUSY",
+          "BUSY-UNAVAILABLE",
+          1704106800000000
+        ]
+      ],
+      "columns": [
+        "source",
+        "busy_type",
+        "epoch_us(dtstart)"
+      ]
+    },
+    {
+      "name": "extended calendar feature 8",
+      "sql": "SELECT epoch_us(dtstart), duration_minutes FROM ical.main.ical_available_slots(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Query Farm//Features//EN','X-WR-CALNAME:Demo','BEGIN:VEVENT','UID:demo','DTSTAMP:20231201T000000Z','SUMMARY:Planning','DTSTART:20240101T090000Z','DTEND:20240101T100000Z','RRULE:FREQ=DAILY;COUNT=2','ATTENDEE;CN=\"Alice Example\";PARTSTAT=ACCEPTED:mailto:alice@example.com','ATTENDEE;CN=\"Room A\";CUTYPE=ROOM;RSVP=TRUE:mailto:room@example.com','X-PROJECT:Calendar','BEGIN:VALARM','ACTION:DISPLAY','DESCRIPTION:Prepare','TRIGGER:-PT15M','REPEAT:2','DURATION:PT5M','END:VALARM','END:VEVENT','BEGIN:VFREEBUSY','UID:busy','ORGANIZER:mailto:alice@example.com','FREEBUSY;FBTYPE=BUSY-UNAVAILABLE:20240101T110000Z/20240101T120000Z','END:VFREEBUSY','END:VCALENDAR'], chr(10))::BLOB, TIMESTAMPTZ '2024-01-01 08:00:00+00', TIMESTAMPTZ '2024-01-01 13:00:00+00', 'UTC') ORDER BY dtstart;",
+      "status": "passed",
+      "rows": [
+        [
+          1704096000000000,
+          60.0
+        ],
+        [
+          1704103200000000,
+          60.0
+        ],
+        [
+          1704110400000000,
+          60.0
+        ]
+      ],
+      "columns": [
+        "epoch_us(dtstart)",
+        "duration_minutes"
+      ]
+    },
+    {
+      "name": "extended calendar feature 9",
+      "sql": "SELECT ical.main.ical_event_count(ical.main.ical_calendar(to_json(struct_pack(uid := 'event-' || i, dtstart := '2024-01-01T09:00:00Z', dtstamp := '2023-12-01T00:00:00Z', summary := 'Planning'))::VARCHAR, 'Exported')) FROM range(2) t(i);",
+      "status": "passed",
+      "rows": [
+        [
+          2
+        ]
+      ],
+      "columns": [
+        "ical.main.ical_event_count(ical.main.ical_calendar(CAST(to_json(struct_pack(uid := ('event-' || i), dtstart := '2024-01-01T09:00:00Z', dtstamp := '2023-12-01T00:00:00Z', summary := 'Planning')) AS VARCHAR), 'Exported'))"
+      ]
+    },
+    {
+      "name": "extended calendar feature 10",
+      "sql": "SELECT (SELECT count(*) FROM ical.main.ical_attendees('test/sql/data/extended/features.ics')), (SELECT count(*) FROM ical.main.ical_alarms('test/sql/data/extended/features.ics')), (SELECT count(*) FROM ical.main.ical_freebusy('test/sql/data/extended/features.ics')), (SELECT count(*) FROM ical.main.ical_diff('test/sql/data/extended/features.ics', 'test/sql/data/extended/features.ics'));",
+      "status": "passed",
+      "rows": [
+        [
+          2,
+          1,
+          1,
+          0
+        ]
+      ],
+      "columns": [
+        "(SELECT count_star() FROM ical.main.ical_attendees('test/sql/data/extended/features.ics'))",
+        "(SELECT count_star() FROM ical.main.ical_alarms('test/sql/data/extended/features.ics'))",
+        "(SELECT count_star() FROM ical.main.ical_freebusy('test/sql/data/extended/features.ics'))",
+        "(SELECT count_star() FROM ical.main.ical_diff('test/sql/data/extended/features.ics', 'test/sql/data/extended/features.ics'))"
+      ]
+    },
+    {
+      "name": "extended calendar feature 11",
+      "sql": "SELECT (SELECT count(*) FROM ical.main.ical_properties(NULL::BLOB)), (SELECT count(*) FROM ical.main.ical_attendees('garbage'::BLOB)), (SELECT count(*) FROM ical.main.ical_alarms(NULL::BLOB)), (SELECT count(*) FROM ical.main.ical_diff(NULL::BLOB, 'garbage'::BLOB));",
+      "status": "passed",
+      "rows": [
+        [
+          0,
+          0,
+          0,
+          0
+        ]
+      ],
+      "columns": [
+        "(SELECT count_star() FROM ical.main.ical_properties(CAST(NULL AS BLOB)))",
+        "(SELECT count_star() FROM ical.main.ical_attendees(CAST('garbage' AS BLOB)))",
+        "(SELECT count_star() FROM ical.main.ical_alarms(CAST(NULL AS BLOB)))",
+        "(SELECT count_star() FROM ical.main.ical_diff(CAST(NULL AS BLOB), CAST('garbage' AS BLOB)))"
+      ]
+    },
+    {
+      "name": "extended calendar feature 12",
+      "sql": "SELECT f.id, o.summary FROM (VALUES (1, 'test/sql/data/extended/features.ics', TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00'), (2, 'test/sql/data/extended/features.ics', TIMESTAMPTZ '2024-01-03 00:00:00+00', TIMESTAMPTZ '2024-01-04 00:00:00+00'), (3, NULL, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00')) f(id, path, lo, hi) LEFT JOIN LATERAL ical.main.ical_occurrence_rows(f.path, f.lo, f.hi) o ON true ORDER BY f.id;",
+      "status": "passed",
+      "rows": [
+        [
+          1,
+          "Planning"
+        ],
+        [
+          2,
+          null
+        ],
+        [
+          3,
+          null
+        ]
+      ],
+      "columns": [
+        "id",
+        "summary"
+      ]
+    },
+    {
+      "name": "extended calendar feature 13",
+      "sql": "SELECT f.id, count(*), count(DISTINCT o.dtstart) FROM (SELECT i AS id, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:' || i, 'DTSTART:20240101T090000Z','RRULE:FREQ=SECONDLY;COUNT=2067','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB AS feed FROM range(2) t(i)) f, LATERAL ical.main.ical_occurrence_rows(f.feed, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00') o GROUP BY f.id ORDER BY f.id;",
+      "status": "passed",
+      "rows": [
+        [
+          0,
+          2067,
+          2067
+        ],
+        [
+          1,
+          2067,
+          2067
+        ]
+      ],
+      "columns": [
+        "id",
+        "count_star()",
+        "count(DISTINCT o.dtstart)"
+      ]
+    },
+    {
+      "name": "extended calendar feature 14",
+      "sql": "SELECT count(*), count(DISTINCT o.uid) FROM (SELECT i AS id, array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:' || i, 'DTSTART:20240101T090000Z','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB AS feed FROM range(50) t(i)) f, LATERAL ical.main.ical_occurrence_rows(f.feed, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-01-02 00:00:00+00') o;",
+      "status": "passed",
+      "rows": [
+        [
+          50,
+          50
+        ]
+      ],
+      "columns": [
+        "count_star()",
+        "count(DISTINCT o.uid)"
+      ]
+    },
+    {
+      "name": "extended calendar feature 15",
+      "sql": "SELECT grp, ical.main.ical_event_count(ical.main.ical_calendar(CASE WHEN i = 2500 THEN NULL ELSE to_json(struct_pack(uid := 'id-' || i, dtstart := TIMESTAMPTZ '2024-01-01 09:00:00+00', dtstamp := TIMESTAMPTZ '2023-12-01 00:00:00+00'))::VARCHAR END, 'Grouped')) AS events FROM (SELECT i, i % 2 AS grp FROM range(2501) t(i)) GROUP BY grp ORDER BY grp;",
+      "status": "passed",
+      "rows": [
+        [
+          0,
+          1250
+        ],
+        [
+          1,
+          1250
+        ]
+      ],
+      "columns": [
+        "grp",
+        "events"
+      ]
+    },
+    {
+      "name": "extended calendar feature 16",
+      "sql": "SELECT ical.main.ical_event_count(ical.main.ical_calendar(NULL::VARCHAR, 'Empty')), ical.main.is_valid_ical(ical.main.ical_calendar(NULL::VARCHAR, 'Empty'));",
+      "status": "passed",
+      "rows": [
+        [
+          0,
+          true
+        ]
+      ],
+      "columns": [
+        "ical.main.ical_event_count(ical.main.ical_calendar(CAST(NULL AS VARCHAR), 'Empty'))",
+        "ical.main.is_valid_ical(ical.main.ical_calendar(CAST(NULL AS VARCHAR), 'Empty'))"
+      ]
+    },
+    {
+      "name": "extended calendar feature 17",
+      "sql": "SELECT ical.main.ical_event_count(ical.main.ical_calendar(NULL::VARCHAR, 'Zero rows')) FROM range(0);",
+      "status": "passed",
+      "rows": [
+        [
+          0
+        ]
+      ],
+      "columns": [
+        "ical.main.ical_event_count(ical.main.ical_calendar(CAST(NULL AS VARCHAR), 'Zero rows'))"
+      ]
+    },
+    {
+      "name": "extended calendar feature 18",
+      "sql": "SELECT epoch_us(dtstart), epoch_us(dtend) FROM ical.main.ical_busy_periods(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:day','DTSTART;VALUE=DATE:20240310','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB, TIMESTAMPTZ '2024-03-10 00:00:00+00', TIMESTAMPTZ '2024-03-12 00:00:00+00', 'America/New_York');",
+      "status": "passed",
+      "rows": [
+        [
+          1710046800000000,
+          1710129600000000
+        ]
+      ],
+      "columns": [
+        "epoch_us(dtstart)",
+        "epoch_us(dtend)"
+      ]
+    }
+  ],
+  "extension_version": "ebf28ead27",
+  "extension_repository": "query_farm",
+  "platform": "osx_arm64",
+  "elapsed_seconds": 3.076
+}

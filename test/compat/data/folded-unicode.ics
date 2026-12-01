@@ -1,0 +1,13 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:compatibility-fixture
+X-WR-CALNAME:folded-unicode
+BEGIN:VEVENT
+UID:unicode
+SUMMARY:Café ☕
+DESCRIPTION:First\nSecond\,Third\;Fourth
+LOCATION:A long room
+ name
+CATEGORIES:Engineering,Planning
+END:VEVENT
+END:VCALENDAR

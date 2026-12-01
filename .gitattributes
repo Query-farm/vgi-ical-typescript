@@ -1,0 +1,5 @@
+# Keep source launchers executable with LF line endings on Windows checkouts.
+* text=auto eol=lf
+
+# Calendar fixtures deliberately cover both CRLF and LF; preserve their bytes.
+*.ics -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol

@@ -1,0 +1,9 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:compatibility-fixture
+X-WR-CALNAME:escaped-category
+BEGIN:VEVENT
+UID:category
+CATEGORIES:One\,Two,Three
+END:VEVENT
+END:VCALENDAR

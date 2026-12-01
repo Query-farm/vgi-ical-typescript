@@ -1,0 +1,61 @@
+# Additional TypeScript compatibility and batch-boundary checks.
+require vgi
+
+require-env ICAL_WORKER
+
+statement ok
+ATTACH 'ical' (TYPE vgi, LOCATION '{ICAL_WORKER}');
+
+# One Arrow result batch is 1024 rows; exercise three batches on every transport.
+statement ok
+SET VARIABLE many_events = (SELECT ('BEGIN:VCALENDAR' || chr(10) || 'VERSION:2.0' || chr(10) || 'PRODID:test' || chr(10) || string_agg('BEGIN:VEVENT' || chr(10) || 'UID:' || i || chr(10) || 'DTSTART:20240115T093000Z' || chr(10) || 'END:VEVENT', chr(10) ORDER BY i) || chr(10) || 'END:VCALENDAR')::BLOB FROM range(2067) t(i));
+
+query III
+SELECT count(*), count(DISTINCT uid), sum(uid::INTEGER) FROM ical.main.ical_events(getvariable('many_events'));
+----
+2067	2067	2135211
+
+# Scalar input spans multiple Arrow batches, including BLOB NULLs and invalid feeds.
+query III
+SELECT count(*), sum(ical.main.ical_event_count(feed::BLOB)), count(*) FILTER (WHERE ical.main.is_valid_ical(feed::BLOB)) FROM ical.main.example_calendars CROSS JOIN range(2500);
+----
+5000	7500	5000
+
+query I
+SELECT count(ical.main.ical_event_count(NULL::BLOB)) FROM range(0);
+----
+0
+
+query TTT
+SELECT typeof(sequence), typeof(dtstart), typeof(attendees) FROM ical.main.ical_events('test/sql/data/team.ics');
+----
+INTEGER	TIMESTAMP WITH TIME ZONE	VARCHAR[]
+
+query I
+SELECT count(*) FROM ical.main.ical_events('missing-file.ics');
+----
+0
+
+query III
+SELECT ical.main.is_valid_ical('missing-file.ics'), ical.main.ical_event_count('missing-file.ics'), ical.main.ical_calendar_name('missing-file.ics') IS NULL;
+----
+false	0	true
+
+# IANA-only zones and daylight saving need no VTIMEZONE component.
+query T
+SELECT dtstart FROM ical.main.ical_events(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:dst','DTSTART;TZID=America/New_York:20240715T090000','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB);
+----
+2024-07-15 13:00:00+00
+
+query II
+SELECT ical.main.is_valid_ical(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','END:VCALENDAR'], chr(10))::BLOB), ical.main.ical_event_count(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','END:VCALENDAR'], chr(10))::BLOB);
+----
+true	0
+
+query I
+SELECT count(*) FROM ical.main.ical_events(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','END:VCALENDAR'], chr(10))::BLOB);
+----
+0
+
+statement ok
+DETACH ical;

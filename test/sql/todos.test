@@ -1,0 +1,38 @@
+# name: test/sql/todos.test
+# group: [vgi_ical]
+#
+# ical_todos over the committed rich .ics fixture.
+
+require-env ICAL_WORKER
+
+# httpfs supplies DuckDB's HTTP client, which the vgi extension requires for the
+# HTTP worker transport (http:// LOCATION); a no-op for subprocess/unix. CI's
+# preprocess-require.awk rewrites this into `INSTALL httpfs FROM core; LOAD httpfs;`.
+require vgi
+
+statement ok
+LOAD vgi;
+
+statement ok
+ATTACH 'ical' AS ical (TYPE vgi, LOCATION '{ICAL_WORKER}');
+
+query IIIIII
+SELECT uid, summary, due, status, priority, percent_complete
+FROM ical.ical_todos('test/sql/data/team.ics');
+----
+todo-1@query.farm	Write release notes	2024-01-20 17:00:00+00	NEEDS-ACTION	2	40
+
+# A feed with no VTODOs -> no rows.
+query I
+SELECT count(*) FROM ical.ical_todos('test/sql/data/holiday.ics');
+----
+0
+
+# Garbage bytes -> no rows, no crash.
+query I
+SELECT count(*) FROM ical.ical_todos('test/sql/data/garbage.ics');
+----
+0
+
+statement ok
+DETACH ical;

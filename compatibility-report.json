@@ -1,0 +1,250 @@
+{
+  "status": "passed",
+  "reference_commit": "d9071f5c3306ee1efeddcb0eaa2049442553a9a5",
+  "engines": {
+    "java": "2.0.0rc11",
+    "typescript": "2.0.0"
+  },
+  "fixtures": 21,
+  "identical": 17,
+  "documented_differences": 4,
+  "differences": {
+    "test/compat/data/escaped-category.ics": {
+      "java": {
+        "metadata": [
+          [
+            true,
+            "escaped-category",
+            1
+          ]
+        ],
+        "events": [
+          [
+            "category",
+            null,
+            null,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            [],
+            null,
+            null,
+            [
+              "One\\",
+              "Two",
+              "Three"
+            ],
+            null,
+            null,
+            null
+          ]
+        ],
+        "todos": []
+      },
+      "typescript": {
+        "metadata": [
+          [
+            true,
+            "escaped-category",
+            1
+          ]
+        ],
+        "events": [
+          [
+            "category",
+            null,
+            null,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            [],
+            null,
+            null,
+            [
+              "One,Two",
+              "Three"
+            ],
+            null,
+            null,
+            null
+          ]
+        ],
+        "todos": []
+      }
+    },
+    "test/compat/data/integer-overflow.ics": {
+      "java": {
+        "metadata": [
+          [
+            false,
+            null,
+            0
+          ]
+        ],
+        "events": [],
+        "todos": []
+      },
+      "typescript": {
+        "metadata": [
+          [
+            true,
+            "integer-overflow",
+            1
+          ]
+        ],
+        "events": [
+          [
+            "overflow",
+            null,
+            null,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            [],
+            null,
+            null,
+            [],
+            null,
+            null,
+            null
+          ]
+        ],
+        "todos": []
+      }
+    },
+    "test/compat/data/invalid-date.ics": {
+      "java": {
+        "metadata": [
+          [
+            true,
+            "invalid-date",
+            1
+          ]
+        ],
+        "events": [
+          [
+            "bad-date",
+            null,
+            null,
+            1709197200000000,
+            null,
+            false,
+            null,
+            null,
+            null,
+            [],
+            null,
+            null,
+            [],
+            null,
+            null,
+            null
+          ]
+        ],
+        "todos": []
+      },
+      "typescript": {
+        "metadata": [
+          [
+            true,
+            "invalid-date",
+            1
+          ]
+        ],
+        "events": [
+          [
+            "bad-date",
+            null,
+            null,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            [],
+            null,
+            null,
+            [],
+            null,
+            null,
+            null
+          ]
+        ],
+        "todos": []
+      }
+    },
+    "test/compat/data/unknown-timezone.ics": {
+      "java": {
+        "metadata": [
+          [
+            true,
+            "unknown-timezone",
+            1
+          ]
+        ],
+        "events": [
+          [
+            "unknown",
+            null,
+            null,
+            1704099600000000,
+            null,
+            false,
+            null,
+            null,
+            null,
+            [],
+            null,
+            null,
+            [],
+            null,
+            null,
+            null
+          ]
+        ],
+        "todos": []
+      },
+      "typescript": {
+        "metadata": [
+          [
+            true,
+            "unknown-timezone",
+            1
+          ]
+        ],
+        "events": [
+          [
+            "unknown",
+            null,
+            null,
+            null,
+            null,
+            false,
+            null,
+            null,
+            null,
+            [],
+            null,
+            null,
+            [],
+            null,
+            null,
+            null
+          ]
+        ],
+        "todos": []
+      }
+    }
+  },
+  "failures": []
+}

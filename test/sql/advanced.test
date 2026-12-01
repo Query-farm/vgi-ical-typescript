@@ -1,0 +1,116 @@
+require vgi
+
+require-env ICAL_WORKER
+
+statement ok
+ATTACH 'ical' (TYPE vgi, LOCATION '{ICAL_WORKER}');
+
+query TTIII
+SELECT name, info.calendar_name, info.event_count, info.todo_count, len(info.diagnostics)
+FROM (SELECT name, ical.main.ical_inspect(feed::BLOB) AS info FROM ical.main.example_calendars) ORDER BY name;
+----
+ops_calendar	Ops Calendar	2	1	0
+team_calendar	Team Calendar	1	1	0
+
+query III
+SELECT ical.main.ical_inspect(NULL::BLOB) IS NULL, (ical.main.ical_inspect('garbage'::BLOB)).valid, len((ical.main.ical_inspect('garbage'::BLOB)).diagnostics);
+----
+true	false	1
+
+query TT
+SELECT severity, code FROM ical.main.ical_diagnostics('garbage'::BLOB) ORDER BY severity, code;
+----
+error	parse_error
+
+query I
+SELECT count(*) FROM ical.main.ical_diagnostics(NULL::BLOB);
+----
+0
+
+query TTTT
+SELECT uid, property, severity, code FROM ical.main.ical_diagnostics(array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:bad','DTSTART;TZID=Missing/Zone:20240101T090000','END:VEVENT','END:VCALENDAR'], chr(10))::BLOB);
+----
+bad	DTSTART	warning	unknown_timezone
+
+query TI
+SELECT f.name, count(*) FROM ical.main.example_calendars f, LATERAL ical.main.ical_event_rows(f.feed::BLOB) r GROUP BY f.name ORDER BY f.name;
+----
+ops_calendar	2
+team_calendar	1
+
+query TI
+SELECT f.name, count(*) FROM ical.main.example_calendars f, LATERAL ical.main.ical_todo_rows(f.feed::BLOB) r GROUP BY f.name ORDER BY f.name;
+----
+ops_calendar	1
+team_calendar	1
+
+query IT
+SELECT f.id, r.summary FROM (VALUES (1, 'test/sql/data/team.ics'), (2, NULL), (3, 'test/sql/data/garbage.ics')) f(id,path) LEFT JOIN LATERAL ical.main.ical_event_rows(f.path) r ON true ORDER BY f.id;
+----
+1	Sprint Planning
+2	NULL
+3	NULL
+
+# Several distinct feeds per input batch, and enough output to require continuation.
+statement ok
+SET VARIABLE big_feed = (SELECT ('BEGIN:VCALENDAR' || chr(10) || 'VERSION:2.0' || chr(10) || 'PRODID:test' || chr(10) || string_agg('BEGIN:VEVENT' || chr(10) || 'UID:' || i || chr(10) || 'SUMMARY:Large' || chr(10) || 'END:VEVENT', chr(10) ORDER BY i) || chr(10) || 'END:VCALENDAR')::BLOB FROM range(2067) t(i));
+
+query III
+SELECT f.id, count(*), sum(r.uid::INTEGER) FROM (VALUES (1, getvariable('big_feed')), (2, getvariable('big_feed')), (3, 'garbage'::BLOB), (4, NULL::BLOB)) f(id,feed), LATERAL ical.main.ical_event_rows(f.feed) r GROUP BY f.id ORDER BY f.id;
+----
+1	2067	2135211
+2	2067	2135211
+
+query TI
+SELECT f.name, count(*) FROM (SELECT 'big' AS name, getvariable('big_feed') AS feed UNION ALL SELECT name, feed::BLOB FROM ical.main.example_calendars) f, LATERAL ical.main.ical_event_rows(f.feed) r GROUP BY f.name ORDER BY f.name;
+----
+big	2067
+ops_calendar	2
+team_calendar	1
+
+query II
+SELECT count(*), count(DISTINCT r.uid) FROM (SELECT array_to_string(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:test','BEGIN:VEVENT','UID:' || i,'END:VEVENT','END:VCALENDAR'], chr(10))::BLOB AS feed FROM range(50) t(i)) f, LATERAL ical.main.ical_event_rows(f.feed) r;
+----
+50	50
+
+query TI
+SELECT summary, epoch_us(dtstart) FROM ical.main.ical_occurrences('test/sql/data/team.ics', TIMESTAMPTZ '2024-01-15 00:00:00+00', TIMESTAMPTZ '2024-01-30 00:00:00+00') ORDER BY dtstart;
+----
+Sprint Planning	1705311000000000
+Sprint Planning	1705915800000000
+Sprint Planning	1706520600000000
+
+query TT
+SELECT typeof(recurrence_id), typeof(is_override) FROM ical.main.ical_occurrences('test/sql/data/team.ics', TIMESTAMPTZ '2024-01-15 00:00:00+00', TIMESTAMPTZ '2024-01-16 00:00:00+00');
+----
+TIMESTAMP WITH TIME ZONE	BOOLEAN
+
+query I
+SELECT count(*) FROM ical.main.ical_occurrences(NULL::BLOB, TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-02-01 00:00:00+00');
+----
+0
+
+statement error
+SELECT * FROM ical.main.ical_occurrences('test/sql/data/team.ics', TIMESTAMPTZ '2024-01-15 00:00:00+00', TIMESTAMPTZ '2024-01-30 00:00:00+00', max_occurrences := 1);
+----
+<REGEX>:.*max_occurrences.*
+
+statement error
+SELECT * FROM ical.main.ical_occurrences('test/sql/data/team.ics', TIMESTAMPTZ '2024-01-15 00:00:00+00', TIMESTAMPTZ '2024-01-30 00:00:00+00', max_steps := 1);
+----
+<REGEX>:.*max_steps.*
+
+statement error
+SELECT * FROM ical.main.ical_occurrences('test/sql/data/team.ics', TIMESTAMPTZ '2024-01-30 00:00:00+00', TIMESTAMPTZ '2024-01-15 00:00:00+00');
+----
+<REGEX>:.*window_start.*
+
+query TIIII
+SELECT summary, epoch_us(dtstart), epoch_us(dtend), epoch_us(recurrence_id), is_override FROM ical.main.ical_occurrences('test/sql/data/recurrence.ics', TIMESTAMPTZ '2024-01-01 00:00:00+00', TIMESTAMPTZ '2024-02-01 00:00:00+00') ORDER BY dtstart;
+----
+Daily meeting	1704099600000000	1704103200000000	1704099600000000	false
+Moved meeting	1704283200000000	1704286800000000	1704272400000000	true
+Daily meeting	1704531600000000	1704535200000000	1704531600000000	false
+
+statement ok
+DETACH ical;

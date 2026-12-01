@@ -1,0 +1,242 @@
+{
+  "test/compat/data/escaped-category.ics": {
+    "reason": "Preserve the RFC escaped comma inside one category. The Java implementation splits the serialized category text on commas, including escaped ones.",
+    "java": {
+      "metadata": [
+        [
+          true,
+          "escaped-category",
+          1
+        ]
+      ],
+      "events": [
+        [
+          "category",
+          null,
+          null,
+          null,
+          null,
+          false,
+          null,
+          null,
+          null,
+          [],
+          null,
+          null,
+          [
+            "One\\",
+            "Two",
+            "Three"
+          ],
+          null,
+          null,
+          null
+        ]
+      ],
+      "todos": []
+    },
+    "typescript": {
+      "metadata": [
+        [
+          true,
+          "escaped-category",
+          1
+        ]
+      ],
+      "events": [
+        [
+          "category",
+          null,
+          null,
+          null,
+          null,
+          false,
+          null,
+          null,
+          null,
+          [],
+          null,
+          null,
+          [
+            "One,Two",
+            "Three"
+          ],
+          null,
+          null,
+          null
+        ]
+      ],
+      "todos": []
+    }
+  },
+  "test/compat/data/integer-overflow.ics": {
+    "reason": "Preserve a parseable document and emit NULL plus an invalid_integer diagnostic for the overflowing field; Java rejects the entire calendar during property parsing.",
+    "java": {
+      "metadata": [
+        [
+          false,
+          null,
+          0
+        ]
+      ],
+      "events": [],
+      "todos": []
+    },
+    "typescript": {
+      "metadata": [
+        [
+          true,
+          "integer-overflow",
+          1
+        ]
+      ],
+      "events": [
+        [
+          "overflow",
+          null,
+          null,
+          null,
+          null,
+          false,
+          null,
+          null,
+          null,
+          [],
+          null,
+          null,
+          [],
+          null,
+          null,
+          null
+        ]
+      ],
+      "todos": []
+    }
+  },
+  "test/compat/data/invalid-date.ics": {
+    "reason": "Do not normalize impossible dates: return NULL plus an invalid_datetime diagnostic. iCal4j normalizes February 30 to February 29 in this fixture.",
+    "java": {
+      "metadata": [
+        [
+          true,
+          "invalid-date",
+          1
+        ]
+      ],
+      "events": [
+        [
+          "bad-date",
+          null,
+          null,
+          1709197200000000,
+          null,
+          false,
+          null,
+          null,
+          null,
+          [],
+          null,
+          null,
+          [],
+          null,
+          null,
+          null
+        ]
+      ],
+      "todos": []
+    },
+    "typescript": {
+      "metadata": [
+        [
+          true,
+          "invalid-date",
+          1
+        ]
+      ],
+      "events": [
+        [
+          "bad-date",
+          null,
+          null,
+          null,
+          null,
+          false,
+          null,
+          null,
+          null,
+          [],
+          null,
+          null,
+          [],
+          null,
+          null,
+          null
+        ]
+      ],
+      "todos": []
+    }
+  },
+  "test/compat/data/unknown-timezone.ics": {
+    "reason": "Do not guess a timezone: return NULL plus an unknown_timezone diagnostic. Java falls back to its configured local timezone, UTC in this comparison.",
+    "java": {
+      "metadata": [
+        [
+          true,
+          "unknown-timezone",
+          1
+        ]
+      ],
+      "events": [
+        [
+          "unknown",
+          null,
+          null,
+          1704099600000000,
+          null,
+          false,
+          null,
+          null,
+          null,
+          [],
+          null,
+          null,
+          [],
+          null,
+          null,
+          null
+        ]
+      ],
+      "todos": []
+    },
+    "typescript": {
+      "metadata": [
+        [
+          true,
+          "unknown-timezone",
+          1
+        ]
+      ],
+      "events": [
+        [
+          "unknown",
+          null,
+          null,
+          null,
+          null,
+          false,
+          null,
+          null,
+          null,
+          [],
+          null,
+          null,
+          [],
+          null,
+          null,
+          null
+        ]
+      ],
+      "todos": []
+    }
+  }
+}
