@@ -53,41 +53,42 @@ export const AGENT_TEST_TASKS = [
   {
     name: "audit_feeds",
     prompt:
-      "Audit the built-in example calendars: return name, validity, parsed calendar name and parsed event count, ordered by name.",
+      "Audit the built-in example calendars: return name, validity, parsed calendar name and parsed event count, ordered by name. Name the output columns name, valid, calendar, events, in that order.",
   },
   {
     name: "event_titles",
-    prompt: "Using the documented Team Calendar BLOB example, list event summaries and locations ordered by summary.",
+    prompt:
+      "Using the documented Team Calendar BLOB example, list event summaries and locations ordered by summary. Name the output columns summary, location, in that order.",
   },
   {
     name: "open_todos",
     prompt:
-      "Using the documented Team Calendar BLOB example, list summaries and percent_complete of to-dos not yet completed, ordered by summary.",
+      "Using the documented Team Calendar BLOB example, list summaries and percent_complete of to-dos not yet completed, ordered by summary. Name the output columns summary, percent_complete, in that order.",
   },
   {
     name: "inspect_feeds",
     prompt:
-      "Inspect the example calendars in one parsing pass per feed. Return source name, parsed event count, to-do count and diagnostic count, ordered by source name.",
+      "Inspect the example calendars in one parsing pass per feed. Return source name, parsed event count, to-do count and diagnostic count, ordered by source name. Name the output columns name, event_count, todo_count, diagnostic_count, in that order.",
   },
   {
     name: "explain_bad_feed",
     prompt:
-      "Explain why the document bytes 'garbage' cannot be read as a calendar. Return diagnostic severity and code, ordered by both.",
+      "Explain why the document bytes 'garbage' cannot be read as a calendar. Return diagnostic severity and code, ordered by both. Name the output columns severity, code, in that order.",
   },
   {
     name: "events_by_source",
     prompt:
-      "Parse the feed column of all example calendars and return each source name with its event count, ordered by source name.",
+      "Parse the feed column of all example calendars and return each source name with its event count, ordered by source name. Name the output columns name, event_count, in that order.",
   },
   {
     name: "todos_by_source",
     prompt:
-      "Parse the feed column of all example calendars and return each source name with its to-do count, ordered by source name.",
+      "Parse the feed column of all example calendars and return each source name with its to-do count, ordered by source name. Name the output columns name, todo_count, in that order.",
   },
   {
     name: "january_occurrences",
     prompt:
-      "Using the documented Team Calendar BLOB example, expand event starts from January 15, 2024 inclusive to January 30 exclusive, both midnight UTC. Return summary and start time in epoch microseconds, ordered by start time and summary.",
+      "Using the documented Team Calendar BLOB example, expand event starts from January 15, 2024 inclusive to January 30 exclusive, both midnight UTC. Return summary and start time in epoch microseconds, ordered by start time and summary. Name the output columns summary, start_us, in that order.",
   },
 ];
 export const CATALOG_TAGS: Record<string, string> = {

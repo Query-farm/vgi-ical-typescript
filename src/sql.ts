@@ -1,6 +1,6 @@
 import { batchFromRows, binary, defineTableFunction, utf8, type VgiFunction, type VgiSchema } from "@query-farm/vgi";
 import type { CalendarInput } from "./engine.ts";
-import { CATALOG_DOC_LLM, objectTags } from "./meta.ts";
+import { objectTags } from "./meta.ts";
 import { type Cursor, emptyCursor, pageStore, type SqlRow, type StoredRow } from "./spool.ts";
 export const INPUTS = [
   { name: "path", type: utf8(), doc: "Worker-local path to an ICS file. NULL yields NULL scalars or no rows." },
@@ -45,13 +45,23 @@ export interface Docs {
   detail?: string;
 }
 export function metadata(docs: Docs, schema?: VgiSchema) {
+  const inputs =
+    docs.name === "ical_calendar"
+      ? ""
+      : docs.name === "ical_diff"
+        ? "Two overloads accept either two `VARCHAR` worker-local file paths or two `BLOB` snapshots. The examples use the `BLOB` overload."
+        : "Two alternative overloads accept `path VARCHAR` (a worker-local file) or `content BLOB` (raw ICS bytes). Pass one feed argument, not both path and content. The examples use the `BLOB` overload; cast inline ICS text to `BLOB`. File access occurs on the worker host, including over HTTP.";
+  const columns = schema
+    ? `Output columns: ${schema.fields.map((f) => `${f.name}: ${f.metadata.get("comment")?.replace(/\b(INTEGER|DATE)\b/g, "`$1`")}`).join(" ")}`
+    : "";
+  const detail = [docs.description, docs.detail, inputs, columns].filter(Boolean).join("\n\n");
   return {
     ...objectTags({
       title: docs.title,
       category: docs.category,
       keywords: `icalendar, calendar, ${docs.category}, ${docs.name}`,
-      docLlm: `${docs.description} ${docs.detail ?? ""} ${CATALOG_DOC_LLM}`,
-      docMd: `## ${docs.name}\n\n${docs.description}\n\n${docs.detail ?? ""}\n\n${CATALOG_DOC_LLM}`,
+      docLlm: detail,
+      docMd: `## ${docs.name}\n\n${detail}`,
     }),
     ...(schema ? { "vgi.result_columns_schema": resultColumns(schema) } : {}),
     "vgi.executable_examples": JSON.stringify([

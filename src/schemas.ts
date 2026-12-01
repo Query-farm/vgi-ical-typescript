@@ -40,7 +40,9 @@ export const OCCURRENCE_SCHEMA = schema([
   ...EVENT_SCHEMA.fields.map((f) =>
     f.name === "dtend"
       ? column("dtend", timestampMicros("UTC"), "Occurrence end, computed from DTEND, DURATION or RFC defaults.")
-      : f,
+      : f.name === "rrule"
+        ? column("rrule", utf8(), "Source recurrence rule; this row represents one expanded occurrence.")
+        : f,
   ),
   column("recurrence_id", timestampMicros("UTC"), "Original recurrence slot, before any override moved it."),
   column("is_override", bool, "True when a recurrence exception supplies this occurrence."),

@@ -273,7 +273,7 @@ export const CALENDAR_FUNCTIONS: VgiFunction[] = [
       description:
         "Inspect one feed in one parse, returning validity, name, event and to-do counts, error and structured diagnostics.",
       detail:
-        "Returns a `STRUCT` with valid, calendar_name, event_count, todo_count, error and diagnostics. A null argument returns null. Counts count parsed components; warnings identify fields that row conversion would lose.",
+        "Returns `STRUCT(valid BOOLEAN, calendar_name VARCHAR, event_count INTEGER, todo_count INTEGER, error VARCHAR, diagnostics STRUCT(component VARCHAR, uid VARCHAR, property VARCHAR, severity VARCHAR, code VARCHAR, reason VARCHAR)[])`. A null argument returns null. Unreadable or malformed documents return valid=false, null name, zero counts, an error message and an error diagnostic. Valid documents have error=NULL; warnings identify fields that row conversion would lose. Counts count parsed components, not expanded occurrences. An empty diagnostics list means no detected problems.",
       sql: `SELECT info.calendar_name, info.event_count, info.todo_count, len(info.diagnostics) FROM (SELECT ical.main.ical_inspect(${SAMPLE_BLOB_SQL}) AS info)`,
       expected: [["Team Calendar", 1, 1, 0]],
     },

@@ -251,7 +251,7 @@ export const FEATURE_FUNCTIONS: VgiFunction[] = [
     argumentTable(
       {
         ...doc("ical_diff"),
-        description: `${doc("ical_diff").description} Reads ${input.name === "path" ? "file paths" : "document bytes"}.`,
+        description: `${doc("ical_diff").description} Accepts file paths or document bytes in separate overloads.`,
       },
       DIFF_SCHEMA,
       { before_feed: input.type, after_feed: input.type },
@@ -263,7 +263,7 @@ export const FEATURE_FUNCTIONS: VgiFunction[] = [
       return argumentTable(
         {
           ...docs,
-          description: `${docs.description} Reads ${input.name === "path" ? "a file path" : "document bytes"}.`,
+          description: `${docs.description} Accepts a file path or document bytes in separate overloads.`,
         },
         slots ? AVAILABLE_SCHEMA : BUSY_SCHEMA,
         {
