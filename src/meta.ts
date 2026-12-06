@@ -2,7 +2,7 @@ import { field, type VgiDataType, type VgiField } from "@query-farm/vgi";
 import { FEATURE_TASKS } from "./feature-tasks.ts";
 
 export const CATALOG_NAME = "ical";
-export const VERSION = "0.1.0";
+export const VERSION = "0.1.1";
 export const SOURCE_URL = "https://github.com/Query-farm/vgi-ical-typescript";
 export const CATALOG_COMMENT = "Parse iCalendar feeds into events, to-dos and calendar metadata for SQL analysis.";
 export const CATALOG_DOC_LLM =

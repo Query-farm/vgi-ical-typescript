@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.1 (2026-12-06)
+
+- Dependency updates:
+  - Bump the npm group with 5 updates (#3)
+
 ## 0.1.0 (unreleased)
 
 Initial worker generated from the VGI starter template.

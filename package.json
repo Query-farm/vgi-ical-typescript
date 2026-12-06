@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "type": "module",
   "description": "iCalendar events, todos and metadata as typed SQL functions using vgi-typescript, ICAL.js and Luxon.",
